@@ -1,0 +1,90 @@
+import { useState } from 'react'
+import { Menu, Phone, X } from 'lucide-react'
+
+const NAV_LINKS = [
+  { href: '#about', label: 'О компании' },
+  { href: '#services', label: 'Услуги' },
+  { href: '#selector', label: 'Конфигуратор' },
+  { href: '#cases', label: 'Кейсы' },
+]
+
+export function Navbar() {
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  return (
+    <header className="apple-glass sticky top-0 z-40 border-b border-black/[0.06]">
+      <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between px-4 sm:px-6 lg:px-8">
+        <a href="#" className="flex items-center gap-2.5 text-[#1D1D1F]">
+          <img
+            src="/logo.png"
+            alt="Логотип АИС ИНТЕГРАЦИЯ"
+            className="h-8 w-auto object-contain"
+          />
+          <span className="text-[15px] font-semibold tracking-tight">
+            АИС ИНТЕГРАЦИЯ
+          </span>
+        </a>
+
+        <nav
+          className="hidden items-center gap-8 md:flex"
+          aria-label="Основная навигация"
+        >
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              className="text-[13px] font-normal text-[#1D1D1F]/75 transition-colors hover:text-[#1D1D1F]"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
+
+        <div className="hidden md:block">
+          <a
+            href="tel:+79775557077"
+            className="gloss-pill-surface inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:text-[#0071E3]"
+          >
+            <Phone className="h-3.5 w-3.5 text-[#0071E3]" />
+            <span>+7 977 555 70 77</span>
+          </a>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMobileOpen((prev) => !prev)}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] transition-colors hover:bg-black/5 md:hidden"
+          aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'}
+          aria-expanded={mobileOpen}
+        >
+          {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {mobileOpen && (
+        <div className="border-t border-black/[0.06] bg-white/95 px-4 py-4 backdrop-blur-xl md:hidden">
+          <nav className="flex flex-col gap-1">
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileOpen(false)}
+                className="rounded-xl px-3 py-2.5 text-[15px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
+              >
+                {link.label}
+              </a>
+            ))}
+            <a
+              href="tel:+79775557077"
+              onClick={() => setMobileOpen(false)}
+              className="gloss-pill-surface mt-2 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-[#1D1D1F]"
+            >
+              <Phone className="h-4 w-4 text-[#0071E3]" />
+              <span>+7 977 555 70 77</span>
+            </a>
+          </nav>
+        </div>
+      )}
+    </header>
+  )
+}
