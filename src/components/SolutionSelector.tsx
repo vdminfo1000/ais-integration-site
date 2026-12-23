@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
-import { SOLUTION_PROFILES, type SolutionProfile } from '../data/content'
+import { type SolutionProfile } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
@@ -8,25 +9,21 @@ interface SolutionSelectorProps {
   onApplyRecommendation: (summary: string) => void
 }
 
-const SCALES: { id: 'small' | 'medium' | 'large'; label: string; score: number }[] = [
-  { id: 'small', label: 'До 15 000 м²', score: 68 },
-  { id: 'medium', label: '15 000 – 50 000 м²', score: 84 },
-  { id: 'large', label: 'Более 50 000 м²', score: 96 },
-]
-
 export function SolutionSelector({
   onApplyRecommendation,
 }: SolutionSelectorProps) {
+  const { selector } = useContent()
   const [selectedRole, setSelectedRole] =
     useState<SolutionProfile['roleId']>('developer')
   const [scale, setScale] = useState<'small' | 'medium' | 'large'>('medium')
   const { ref, visible } = useReveal()
 
   const profile =
-    SOLUTION_PROFILES.find((item) => item.roleId === selectedRole) ??
-    SOLUTION_PROFILES[0]
+    selector.profiles.find((item) => item.roleId === selectedRole) ??
+    selector.profiles[0]
   const effect = profile.effects[scale]
-  const scaleObj = SCALES.find((item) => item.id === scale) ?? SCALES[1]
+  const scaleObj =
+    selector.scales.find((item) => item.id === scale) ?? selector.scales[0]
 
   return (
     <section
@@ -41,10 +38,10 @@ export function SolutionSelector({
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            Конфигуратор решения
+            {selector.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-            Настройте цифровой контур под ваш масштаб.
+            {selector.title}
           </h2>
         </div>
 
@@ -53,10 +50,10 @@ export function SolutionSelector({
           <div className="space-y-8 lg:col-span-5">
             <div>
               <div className="text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-                1. Выберите профиль компании
+                {selector.step1}
               </div>
               <div className="mt-3 space-y-2.5">
-                {SOLUTION_PROFILES.map((item) => {
+                {selector.profiles.map((item) => {
                   const isActive = item.roleId === selectedRole
                   return (
                     <button
@@ -89,10 +86,10 @@ export function SolutionSelector({
 
             <div>
               <div className="text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-                2. Масштаб объекта или портфеля
+                {selector.step2}
               </div>
               <div className="mt-3 grid grid-cols-3 gap-2.5">
-                {SCALES.map((item) => {
+                {selector.scales.map((item) => {
                   const isActive = item.id === scale
                   return (
                     <button
@@ -127,7 +124,7 @@ export function SolutionSelector({
                     {profile.roleLabel} · {scaleObj.label}
                   </span>
                   <span className="text-xs font-semibold text-[#0071E3]">
-                    Оптимальный набор
+                    {selector.optimalLabel}
                   </span>
                 </div>
 
@@ -137,7 +134,7 @@ export function SolutionSelector({
 
                 <div className="mt-6">
                   <div className="text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-                    Рекомендуемые модули
+                    {selector.recommendedLabel}
                   </div>
                   <ul className="mt-3 space-y-2.5">
                     {profile.recommendedServices.map((serviceName) => (
@@ -158,7 +155,7 @@ export function SolutionSelector({
                 <div className="mt-6 rounded-2xl bg-[#F5F5F7] p-4">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-[#6E6E73]">
-                      Индекс цифровой управляемости
+                      {selector.indexLabel}
                     </span>
                     <span className="font-semibold text-[#1D1D1F]">
                       {scaleObj.score}%
@@ -174,19 +171,19 @@ export function SolutionSelector({
 
                 <div className="mt-5 grid grid-cols-3 gap-3">
                   <div className="rounded-2xl bg-[#F5F5F7] p-4">
-                    <div className="text-[11px] text-[#6E6E73]">Запуск пилота</div>
+                    <div className="text-[11px] text-[#6E6E73]">{selector.effectLabels.timeline}</div>
                     <div className="mt-1 text-sm font-semibold text-[#1D1D1F] sm:text-base">
                       {effect.timeline}
                     </div>
                   </div>
                   <div className="rounded-2xl bg-[#F5F5F7] p-4">
-                    <div className="text-[11px] text-[#6E6E73]">Экономический эффект</div>
+                    <div className="text-[11px] text-[#6E6E73]">{selector.effectLabels.savings}</div>
                     <div className="mt-1 text-sm font-semibold text-[#0071E3] sm:text-base">
                       {effect.savings}
                     </div>
                   </div>
                   <div className="rounded-2xl bg-[#F5F5F7] p-4">
-                    <div className="text-[11px] text-[#6E6E73]">Операционный эффект</div>
+                    <div className="text-[11px] text-[#6E6E73]">{selector.effectLabels.scheduleGain}</div>
                     <div className="mt-1 text-sm font-semibold text-[#1D1D1F] sm:text-base">
                       {effect.scheduleGain}
                     </div>
@@ -196,7 +193,7 @@ export function SolutionSelector({
 
               <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-black/[0.06] pt-6">
                 <span className="text-xs text-[#6E6E73]">
-                  Расчёт стоимости и план пилота — за 2 рабочих дня
+                  {selector.footnote}
                 </span>
                 <button
                   type="button"
@@ -207,7 +204,7 @@ export function SolutionSelector({
                   }
                   className="gloss-btn-primary group inline-flex items-center gap-1.5 px-7 py-3 text-sm font-medium"
                 >
-                  <span>Получить план внедрения</span>
+                  <span>{selector.cta}</span>
                   <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </button>
               </div>

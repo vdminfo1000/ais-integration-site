@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { ChevronRight, Layers, ShieldCheck, Activity } from 'lucide-react'
-import { LIFECYCLE_STAGES, type LifecycleStage } from '../data/content'
+import { type LifecycleStage } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { Tilt3D } from './Tilt3D'
 
 export function HeroInteractive() {
+  const { hero } = useContent()
   const [activeId, setActiveId] = useState<LifecycleStage['id']>('design')
   const [showStructure, setShowStructure] = useState(true)
   const [showEngineering, setShowEngineering] = useState(true)
   const [showTelemetry, setShowTelemetry] = useState(true)
 
   const activeStage =
-    LIFECYCLE_STAGES.find((stage) => stage.id === activeId) ?? LIFECYCLE_STAGES[0]
+    hero.stages.find((stage) => stage.id === activeId) ?? hero.stages[0]
 
   return (
     <section className="gloss-surface-hero relative overflow-hidden pt-16 pb-20 sm:pt-24 sm:pb-28">
@@ -18,31 +20,30 @@ export function HeroInteractive() {
         {/* Centered Apple-style monumental hero typography */}
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            АИС ИНТЕГРАЦИЯ · Цифровое строительство
+            {hero.eyebrow}
           </p>
 
           <h1 className="mt-4 text-4xl font-semibold tracking-[-0.035em] text-[#1D1D1F] sm:text-6xl lg:text-[64px] lg:leading-[1.06]">
-            Управляемая стройка.{' '}
-            <span className="text-gradient-blue">В реальном времени.</span>
+            {hero.titleTop}{' '}
+            <span className="text-gradient-blue">{hero.titleAccent}</span>
           </h1>
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed font-normal text-[#6E6E73] sm:text-[21px] sm:leading-[1.45]">
-            Внедряем BIM, цифровой строительный контроль и аналитику бюджетов.
-            Ясная картина по каждому объекту — без перегруженных таблиц и хаоса.
+            {hero.subtitle}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
             <a
-              href="#selector"
+              href={hero.primaryCta.href}
               className="gloss-btn-primary inline-flex items-center justify-center px-8 py-3.5 text-[15px] font-medium"
             >
-              Подобрать решение
+              {hero.primaryCta.label}
             </a>
             <a
-              href="#services"
+              href={hero.secondaryCta.href}
               className="gloss-btn-secondary group inline-flex items-center gap-1 px-7 py-3.5 text-[15px] font-medium"
             >
-              <span>Смотреть услуги</span>
+              <span>{hero.secondaryCta.label}</span>
               <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </a>
           </div>
@@ -72,7 +73,7 @@ export function HeroInteractive() {
             <div className="relative z-10 flex flex-col items-center justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row">
               <div className="flex items-center gap-2.5 text-xs font-medium text-white/60">
                 <span className="h-2 w-2 rounded-full bg-[#30D158]" />
-                <span>Цифровой двойник объекта · Live</span>
+                <span>{hero.twinBadge}</span>
               </div>
 
               <div
@@ -80,7 +81,7 @@ export function HeroInteractive() {
                 role="tablist"
                 aria-label="Этапы жизненного цикла объекта"
               >
-                {LIFECYCLE_STAGES.map((stage) => {
+                {hero.stages.map((stage) => {
                   const isActive = stage.id === activeId
                   return (
                     <button
@@ -281,7 +282,7 @@ export function HeroInteractive() {
                       }`}
                     >
                       <Layers className="h-3.5 w-3.5" />
-                      Конструктив
+                      {hero.layerButtons.structure}
                     </button>
                     <button
                       type="button"
@@ -293,7 +294,7 @@ export function HeroInteractive() {
                       }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      Инженерные сети
+                      {hero.layerButtons.engineering}
                     </button>
                     <button
                       type="button"
@@ -305,7 +306,7 @@ export function HeroInteractive() {
                       }`}
                     >
                       <Activity className="h-3.5 w-3.5" />
-                      Контроль и датчики
+                      {hero.layerButtons.telemetry}
                     </button>
                   </div>
                 </div>

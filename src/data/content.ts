@@ -396,3 +396,260 @@ export const SOLUTION_PROFILES: SolutionProfile[] = [
     },
   },
 ]
+
+/* ------------------------------------------------------------------ */
+/* Единая модель редактируемого контента сайта (используется CMS)      */
+/* ------------------------------------------------------------------ */
+
+export interface NavLink {
+  href: string
+  label: string
+}
+
+export interface CtaButton {
+  label: string
+  href: string
+}
+
+export interface SiteContent {
+  meta: {
+    title: string
+    description: string
+  }
+  nav: {
+    brand: string
+    links: NavLink[]
+  }
+  hero: {
+    eyebrow: string
+    titleTop: string
+    titleAccent: string
+    subtitle: string
+    primaryCta: CtaButton
+    secondaryCta: CtaButton
+    twinBadge: string
+    layerButtons: { structure: string; engineering: string; telemetry: string }
+    stages: LifecycleStage[]
+  }
+  about: {
+    eyebrow: string
+    title: string
+    lead: string
+    metrics: { value: string; label: string }[]
+    principles: { title: string; description: string }[]
+  }
+  services: {
+    eyebrow: string
+    title: string
+    subtitle: string
+    categories: { id: ServiceCategory; label: string }[]
+    items: ServiceItem[]
+    labels: {
+      launchTime: string
+      targetEffect: string
+      audience: string
+      included: string
+      outcome: string
+      requestCta: string
+      close: string
+    }
+  }
+  selector: {
+    eyebrow: string
+    title: string
+    step1: string
+    step2: string
+    scales: { id: 'small' | 'medium' | 'large'; label: string; score: number }[]
+    profiles: SolutionProfile[]
+    optimalLabel: string
+    recommendedLabel: string
+    indexLabel: string
+    effectLabels: { timeline: string; savings: string; scheduleGain: string }
+    footnote: string
+    cta: string
+  }
+  process: {
+    eyebrow: string
+    title: string
+    stagePrefix: string
+    resultLabel: string
+    steps: ProcessStep[]
+  }
+  cases: {
+    eyebrow: string
+    title: string
+    challengeLabel: string
+    solutionLabel: string
+    items: CaseStudy[]
+  }
+  contact: {
+    eyebrow: string
+    title: string
+    lead: string
+    selectedTopicLabel: string
+    phoneDisplay: string
+    phoneHref: string
+    email: string
+    hours: string
+    hoursNote: string
+    phoneLabel: string
+    emailLabel: string
+    hoursLabel: string
+    callBtn: string
+    writeBtn: string
+  }
+  footer: {
+    tagline: string
+    links: NavLink[]
+    requisites: {
+      company: string
+      inn: string
+      ogrn: string
+      address: string
+      postalAddress: string
+      email: string
+      phone: string
+    }
+  }
+}
+
+export type SiteSection = keyof SiteContent
+
+export const SITE_SECTIONS: { id: SiteSection; title: string }[] = [
+  { id: 'meta', title: 'SEO (заголовок и описание)' },
+  { id: 'nav', title: 'Меню и шапка' },
+  { id: 'hero', title: 'Главный экран' },
+  { id: 'about', title: 'О компании' },
+  { id: 'services', title: 'Услуги и решения' },
+  { id: 'selector', title: 'Конфигуратор решения' },
+  { id: 'process', title: 'Этапы внедрения' },
+  { id: 'cases', title: 'Кейсы' },
+  { id: 'contact', title: 'Контакты' },
+  { id: 'footer', title: 'Подвал и реквизиты' },
+]
+
+export const DEFAULT_CONTENT: SiteContent = {
+  meta: {
+    title: 'АИС ИНТЕГРАЦИЯ — Цифровые решения в строительстве',
+    description:
+      'Внедрение BIM, цифрового контроля стройплощадок, аналитики сроков и бюджетов для девелоперов и генподрядчиков.',
+  },
+  nav: {
+    brand: 'АИС ИНТЕГРАЦИЯ',
+    links: [
+      { href: '#about', label: 'О компании' },
+      { href: '#services', label: 'Услуги' },
+      { href: '#selector', label: 'Конфигуратор' },
+      { href: '#cases', label: 'Кейсы' },
+    ],
+  },
+  hero: {
+    eyebrow: 'АИС ИНТЕГРАЦИЯ · Цифровое строительство',
+    titleTop: 'Управляемая стройка.',
+    titleAccent: 'В реальном времени.',
+    subtitle:
+      'Внедряем BIM, цифровой строительный контроль и аналитику бюджетов. Ясная картина по каждому объекту — без перегруженных таблиц и хаоса.',
+    primaryCta: { label: 'Подобрать решение', href: '#selector' },
+    secondaryCta: { label: 'Смотреть услуги', href: '#services' },
+    twinBadge: 'Цифровой двойник объекта · Live',
+    layerButtons: {
+      structure: 'Конструктив',
+      engineering: 'Инженерные сети',
+      telemetry: 'Контроль и датчики',
+    },
+    stages: LIFECYCLE_STAGES,
+  },
+  about: {
+    eyebrow: 'О компании',
+    title: 'Прозрачность, встроенная в каждый этап стройки.',
+    lead: '«АИС ИНТЕГРАЦИЯ» объединяет инженеров строительного контроля, BIM-архитекторов и ИТ-разработчиков. Мы создаём простые в работе цифровые контуры, которыми ежедневно пользуются на площадке и в офисе.',
+    metrics: COMPANY_METRICS,
+    principles: COMPANY_PRINCIPLES,
+  },
+  services: {
+    eyebrow: 'Услуги и решения',
+    title: 'Модульная архитектура. Только то, что нужно объекту.',
+    subtitle: 'Нажмите на любую карточку, чтобы открыть состав внедрения и сроки.',
+    categories: SERVICE_CATEGORIES,
+    items: SERVICES,
+    labels: {
+      launchTime: 'Срок запуска',
+      targetEffect: 'Целевой эффект',
+      audience: 'Кому подходит',
+      included: 'Что входит во внедрение',
+      outcome: 'Результат для бизнеса',
+      requestCta: 'Запросить расчёт по услуге',
+      close: 'Закрыть',
+    },
+  },
+  selector: {
+    eyebrow: 'Конфигуратор решения',
+    title: 'Настройте цифровой контур под ваш масштаб.',
+    step1: '1. Выберите профиль компании',
+    step2: '2. Масштаб объекта или портфеля',
+    scales: [
+      { id: 'small', label: 'До 15 000 м²', score: 68 },
+      { id: 'medium', label: '15 000 – 50 000 м²', score: 84 },
+      { id: 'large', label: 'Более 50 000 м²', score: 96 },
+    ],
+    profiles: SOLUTION_PROFILES,
+    optimalLabel: 'Оптимальный набор',
+    recommendedLabel: 'Рекомендуемые модули',
+    indexLabel: 'Индекс цифровой управляемости',
+    effectLabels: {
+      timeline: 'Запуск пилота',
+      savings: 'Экономический эффект',
+      scheduleGain: 'Операционный эффект',
+    },
+    footnote: 'Расчёт стоимости и план пилота — за 2 рабочих дня',
+    cta: 'Получить план внедрения',
+  },
+  process: {
+    eyebrow: 'Процесс внедрения',
+    title: 'Четыре шага до работающей системы.',
+    stagePrefix: 'Этап',
+    resultLabel: 'Результат этапа',
+    steps: PROCESS_STEPS,
+  },
+  cases: {
+    eyebrow: 'Реализованные проекты',
+    title: 'Измеримый результат на реальных объектах.',
+    challengeLabel: 'Задача:',
+    solutionLabel: 'Решение:',
+    items: CASE_STUDIES,
+  },
+  contact: {
+    eyebrow: 'Контакты',
+    title: 'Свяжитесь с нами напрямую.',
+    lead: 'Проведём 30-минутную встречу с инженером-консультантом, покажем живые дашборды и оценим сроки пилотного запуска.',
+    selectedTopicLabel: 'Выбранное направление:',
+    phoneDisplay: '+7 977 555 70 77',
+    phoneHref: '+79775557077',
+    email: 'Mail@aisinfo.ru',
+    hours: 'Пн–Пт 9:00–19:00',
+    hoursNote: 'Отвечаем по телефону и почте в течение рабочего дня',
+    phoneLabel: 'Телефон',
+    emailLabel: 'Электронная почта',
+    hoursLabel: 'Режим работы',
+    callBtn: 'Позвонить',
+    writeBtn: 'Написать письмо',
+  },
+  footer: {
+    tagline: 'Цифровые решения в строительстве',
+    links: [
+      { href: '#about', label: 'О компании' },
+      { href: '#services', label: 'Услуги' },
+      { href: '#selector', label: 'Конфигуратор' },
+      { href: '#contact', label: 'Контакты' },
+    ],
+    requisites: {
+      company: 'ООО «АИС ИНТЕГРАЦИЯ»',
+      inn: 'ИНН 9002018673',
+      ogrn: 'ОГРН 1259000001963',
+      address: 'Запорожская область, Бердянский м.о., пгт. Андреевка, ул. Труда, д. 31',
+      postalAddress: '271108, Запорожская область, г. Бердянск, Восточный проспект, д. 102',
+      email: 'mail@aisinfo.ru',
+      phone: '+7 977 555 70 77',
+    },
+  },
+}

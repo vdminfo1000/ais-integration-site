@@ -1,9 +1,10 @@
 import { MapPin } from 'lucide-react'
-import { CASE_STUDIES } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
 export function CasesSection() {
+  const { cases } = useContent()
   const { ref, visible } = useReveal()
 
   return (
@@ -19,15 +20,15 @@ export function CasesSection() {
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            Реализованные проекты
+            {cases.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-            Измеримый результат на реальных объектах.
+            {cases.title}
           </h2>
         </div>
 
         <div className="mt-12 grid gap-6 lg:grid-cols-3">
-          {CASE_STUDIES.map((item) => (
+          {cases.items.map((item) => (
             <Tilt3D
               key={item.id}
               maxTilt={6.5}
@@ -51,11 +52,11 @@ export function CasesSection() {
 
                 <div className="mt-4 space-y-2.5 text-[14px] leading-relaxed text-[#6E6E73]">
                   <p>
-                    <span className="font-medium text-[#1D1D1F]">Задача: </span>
+                    <span className="font-medium text-[#1D1D1F]">{cases.challengeLabel} </span>
                     {item.challenge}
                   </p>
                   <p>
-                    <span className="font-medium text-[#1D1D1F]">Решение: </span>
+                    <span className="font-medium text-[#1D1D1F]">{cases.solutionLabel} </span>
                     {item.result}
                   </p>
                 </div>

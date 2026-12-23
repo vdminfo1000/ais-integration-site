@@ -11,12 +11,8 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import {
-  SERVICE_CATEGORIES,
-  SERVICES,
-  type ServiceCategory,
-  type ServiceItem,
-} from '../data/content'
+import { type ServiceCategory, type ServiceItem } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
@@ -41,14 +37,15 @@ function getCategoryIcon(category: ServiceItem['category'], id: string) {
 export function ServicesSection({
   onSelectServiceForContact,
 }: ServicesSectionProps) {
+  const { services } = useContent()
   const [activeCategory, setActiveCategory] = useState<ServiceCategory>('all')
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(null)
   const { ref, visible } = useReveal()
 
   const filteredServices =
     activeCategory === 'all'
-      ? SERVICES
-      : SERVICES.filter((service) => service.category === activeCategory)
+      ? services.items
+      : services.items.filter((service) => service.category === activeCategory)
 
   useEffect(() => {
     if (!selectedService) return
@@ -72,13 +69,13 @@ export function ServicesSection({
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#2997FF] uppercase">
-            Услуги и решения
+            {services.eyebrow}
           </p>
           <h2 className="text-gradient-light mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-5xl sm:leading-[1.08]">
-            Модульная архитектура. Только то, что нужно объекту.
+            {services.title}
           </h2>
           <p className="mt-4 text-base text-[#A1A1A6] sm:text-[19px]">
-            Нажмите на любую карточку, чтобы открыть состав внедрения и сроки.
+            {services.subtitle}
           </p>
         </div>
 
@@ -88,7 +85,7 @@ export function ServicesSection({
           role="tablist"
           aria-label="Фильтр услуг по направлениям"
         >
-          {SERVICE_CATEGORIES.map((category) => {
+          {services.categories.map((category) => {
             const isActive = category.id === activeCategory
             return (
               <button
@@ -204,14 +201,14 @@ export function ServicesSection({
               <div className="rounded-2xl bg-[#F5F5F7] p-4">
                 <div className="flex items-center gap-1.5 text-xs text-[#6E6E73]">
                   <Clock className="h-3.5 w-3.5 text-[#0071E3]" />
-                  Срок запуска
+                  {services.labels.launchTime}
                 </div>
                 <div className="mt-1 text-base font-semibold text-[#1D1D1F]">
                   {selectedService.timeline}
                 </div>
               </div>
               <div className="rounded-2xl bg-[#F5F5F7] p-4">
-                <div className="text-xs text-[#6E6E73]">Целевой эффект</div>
+                <div className="text-xs text-[#6E6E73]">{services.labels.targetEffect}</div>
                 <div className="mt-1 text-base font-semibold text-[#0071E3]">
                   {selectedService.metric} {selectedService.metricLabel}
                 </div>
@@ -221,7 +218,7 @@ export function ServicesSection({
             <div className="mt-6">
               <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
                 <Users className="h-3.5 w-3.5 text-[#0071E3]" />
-                Кому подходит
+                {services.labels.audience}
               </div>
               <p className="mt-1.5 text-[15px] text-[#1D1D1F]">
                 {selectedService.audience}
@@ -230,7 +227,7 @@ export function ServicesSection({
 
             <div className="mt-6">
               <h4 className="text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-                Что входит во внедрение
+                {services.labels.included}
               </h4>
               <ul className="mt-3 space-y-2.5">
                 {selectedService.included.map((item) => (
@@ -249,7 +246,7 @@ export function ServicesSection({
 
             <div className="mt-6 rounded-2xl bg-[#F5F5F7] p-5">
               <div className="text-xs font-semibold text-[#1D1D1F]">
-                Результат для бизнеса
+                {services.labels.outcome}
               </div>
               <p className="mt-1 text-sm leading-relaxed text-[#6E6E73]">
                 {selectedService.outcome}
@@ -266,14 +263,14 @@ export function ServicesSection({
                 }}
                 className="gloss-btn-primary flex-1 px-6 py-3.5 text-[15px] font-medium"
               >
-                Запросить расчёт по услуге
+                {services.labels.requestCta}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedService(null)}
                 className="gloss-btn-secondary px-6 py-3.5 text-[15px] font-medium text-[#1D1D1F]"
               >
-                Закрыть
+                {services.labels.close}
               </button>
             </div>
           </div>

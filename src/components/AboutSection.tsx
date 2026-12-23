@@ -1,8 +1,9 @@
-import { COMPANY_METRICS, COMPANY_PRINCIPLES } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
 export function AboutSection() {
+  const { about } = useContent()
   const { ref, visible } = useReveal()
 
   return (
@@ -15,21 +16,19 @@ export function AboutSection() {
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            О компании
+            {about.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-            Прозрачность, встроенная в каждый этап стройки.
+            {about.title}
           </h2>
           <p className="mt-5 text-base leading-relaxed text-[#6E6E73] sm:text-[19px] sm:leading-[1.5]">
-            «АИС ИНТЕГРАЦИЯ» объединяет инженеров строительного контроля,
-            BIM-архитекторов и ИТ-разработчиков. Мы создаём простые в работе
-            цифровые контуры, которыми ежедневно пользуются на площадке и в офисе.
+            {about.lead}
           </p>
         </div>
 
         {/* Monumental Apple-style numeric showcase */}
         <div className="mt-14 grid gap-6 sm:grid-cols-3">
-          {COMPANY_METRICS.map((item) => (
+          {about.metrics.map((item) => (
             <Tilt3D
               key={item.label}
               maxTilt={6.5}
@@ -47,7 +46,7 @@ export function AboutSection() {
 
         {/* Apple Bento Principle Cards */}
         <div className="mt-6 grid gap-6 md:grid-cols-3">
-          {COMPANY_PRINCIPLES.map((principle, idx) => (
+          {about.principles.map((principle, idx) => (
             <Tilt3D
               key={principle.title}
               maxTilt={6.5}

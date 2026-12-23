@@ -1,15 +1,10 @@
 import { useState } from 'react'
 import { Menu, Phone, X } from 'lucide-react'
-
-const NAV_LINKS = [
-  { href: '#about', label: 'О компании' },
-  { href: '#services', label: 'Услуги' },
-  { href: '#selector', label: 'Конфигуратор' },
-  { href: '#cases', label: 'Кейсы' },
-]
+import { useContent } from '../data/ContentContext'
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { nav, contact } = useContent()
 
   return (
     <header className="apple-glass sticky top-0 z-40 border-b border-black/[0.06]">
@@ -17,11 +12,11 @@ export function Navbar() {
         <a href="#" className="flex items-center gap-2.5 text-[#1D1D1F]">
           <img
             src="/logo.png"
-            alt="Логотип АИС ИНТЕГРАЦИЯ"
+            alt={`Логотип ${nav.brand}`}
             className="h-8 w-auto object-contain"
           />
           <span className="text-[15px] font-semibold tracking-tight">
-            АИС ИНТЕГРАЦИЯ
+            {nav.brand}
           </span>
         </a>
 
@@ -29,7 +24,7 @@ export function Navbar() {
           className="hidden items-center gap-8 md:flex"
           aria-label="Основная навигация"
         >
-          {NAV_LINKS.map((link) => (
+          {nav.links.map((link) => (
             <a
               key={link.href}
               href={link.href}
@@ -42,11 +37,11 @@ export function Navbar() {
 
         <div className="hidden md:block">
           <a
-            href="tel:+79775557077"
+            href={`tel:${contact.phoneHref}`}
             className="gloss-pill-surface inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:text-[#0071E3]"
           >
             <Phone className="h-3.5 w-3.5 text-[#0071E3]" />
-            <span>+7 977 555 70 77</span>
+            <span>{contact.phoneDisplay}</span>
           </a>
         </div>
 
@@ -64,7 +59,7 @@ export function Navbar() {
       {mobileOpen && (
         <div className="border-t border-black/[0.06] bg-white/95 px-4 py-4 backdrop-blur-xl md:hidden">
           <nav className="flex flex-col gap-1">
-            {NAV_LINKS.map((link) => (
+            {nav.links.map((link) => (
               <a
                 key={link.href}
                 href={link.href}
@@ -75,12 +70,12 @@ export function Navbar() {
               </a>
             ))}
             <a
-              href="tel:+79775557077"
+              href={`tel:${contact.phoneHref}`}
               onClick={() => setMobileOpen(false)}
               className="gloss-pill-surface mt-2 inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-[#1D1D1F]"
             >
               <Phone className="h-4 w-4 text-[#0071E3]" />
-              <span>+7 977 555 70 77</span>
+              <span>{contact.phoneDisplay}</span>
             </a>
           </nav>
         </div>

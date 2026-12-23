@@ -1,4 +1,5 @@
 import { Clock, Mail, Phone } from 'lucide-react'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
@@ -8,10 +9,11 @@ interface ContactSectionProps {
 
 export function ContactSection({ preselectedTopic }: ContactSectionProps) {
   const { ref, visible } = useReveal()
+  const { contact } = useContent()
 
   const mailtoHref = preselectedTopic
-    ? `mailto:Mail@aisinfo.ru?subject=${encodeURIComponent(preselectedTopic)}`
-    : 'mailto:Mail@aisinfo.ru'
+    ? `mailto:${contact.email}?subject=${encodeURIComponent(preselectedTopic)}`
+    : `mailto:${contact.email}`
 
   return (
     <section
@@ -26,19 +28,18 @@ export function ContactSection({ preselectedTopic }: ContactSectionProps) {
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            Контакты
+            {contact.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-            Свяжитесь с нами напрямую.
+            {contact.title}
           </h2>
           <p className="mt-4 text-base leading-relaxed text-[#6E6E73] sm:text-[19px]">
-            Проведём 30-минутную встречу с инженером-консультантом, покажем
-            живые дашборды и оценим сроки пилотного запуска.
+            {contact.lead}
           </p>
 
           {preselectedTopic && (
             <div className="gloss-pill-surface animate-fade-in mt-6 inline-flex items-center rounded-full px-4 py-1.5 text-xs font-medium text-[#0071E3]">
-              Выбранное направление: {preselectedTopic}
+              {contact.selectedTopicLabel} {preselectedTopic}
             </div>
           )}
         </div>
@@ -49,19 +50,19 @@ export function ContactSection({ preselectedTopic }: ContactSectionProps) {
               <Phone className="h-5 w-5" />
             </div>
             <div className="mt-5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-              Телефон
+              {contact.phoneLabel}
             </div>
             <a
-              href="tel:+79775557077"
+              href={`tel:${contact.phoneHref}`}
               className="mt-2 block text-xl font-semibold tracking-tight text-[#1D1D1F] transition-colors hover:text-[#0071E3]"
             >
-              +7 977 555 70 77
+              {contact.phoneDisplay}
             </a>
             <a
-              href="tel:+79775557077"
+              href={`tel:${contact.phoneHref}`}
               className="gloss-btn-primary mt-6 inline-flex items-center justify-center px-6 py-2.5 text-sm font-medium"
             >
-              Позвонить
+              {contact.callBtn}
             </a>
           </Tilt3D>
 
@@ -70,19 +71,19 @@ export function ContactSection({ preselectedTopic }: ContactSectionProps) {
               <Mail className="h-5 w-5" />
             </div>
             <div className="mt-5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-              Электронная почта
+              {contact.emailLabel}
             </div>
             <a
               href={mailtoHref}
               className="mt-2 block text-xl font-semibold tracking-tight text-[#1D1D1F] transition-colors hover:text-[#0071E3]"
             >
-              Mail@aisinfo.ru
+              {contact.email}
             </a>
             <a
               href={mailtoHref}
               className="gloss-btn-secondary mt-6 inline-flex items-center justify-center px-6 py-2.5 text-sm font-medium"
             >
-              Написать письмо
+              {contact.writeBtn}
             </a>
           </Tilt3D>
 
@@ -91,13 +92,13 @@ export function ContactSection({ preselectedTopic }: ContactSectionProps) {
               <Clock className="h-5 w-5" />
             </div>
             <div className="mt-5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
-              Режим работы
+              {contact.hoursLabel}
             </div>
             <div className="mt-2 text-xl font-semibold tracking-tight text-[#1D1D1F]">
-              Пн–Пт 9:00–19:00
+              {contact.hours}
             </div>
             <p className="mt-5 text-xs leading-relaxed text-[#6E6E73]">
-              Отвечаем по телефону и почте в течение рабочего дня
+              {contact.hoursNote}
             </p>
           </Tilt3D>
         </div>

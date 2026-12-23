@@ -487,19 +487,19 @@
 
 .tilt-3d-light .tilt-3d-glare {
   background: radial-gradient(
-    420px circle at var(--mx) var(--my),
-    rgba(255, 255, 255, 0.92),
-    rgba(255, 255, 255, 0.32) 38%,
-    rgba(190, 224, 255, 0.14) 56%,
+    300px circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.38),
+    rgba(255, 255, 255, 0.14) 38%,
+    rgba(190, 224, 255, 0.07) 56%,
     rgba(255, 255, 255, 0) 74%
   );
 }
 
 .tilt-3d-dark .tilt-3d-glare {
   background: radial-gradient(
-    420px circle at var(--mx) var(--my),
-    rgba(155, 214, 255, 0.36),
-    rgba(255, 255, 255, 0.14) 36%,
+    300px circle at var(--mx) var(--my),
+    rgba(155, 214, 255, 0.2),
+    rgba(255, 255, 255, 0.07) 36%,
     rgba(255, 255, 255, 0) 68%
   );
 }

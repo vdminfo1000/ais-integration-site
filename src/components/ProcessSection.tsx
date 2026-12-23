@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { FileCheck2 } from 'lucide-react'
-import { PROCESS_STEPS } from '../data/content'
+import { useContent } from '../data/ContentContext'
 import { useReveal } from '../hooks/useReveal'
 import { Tilt3D } from './Tilt3D'
 
 export function ProcessSection() {
+  const { process } = useContent()
   const [activeIndex, setActiveIndex] = useState(0)
-  const activeStep = PROCESS_STEPS[activeIndex]
+  const activeStep = process.steps[activeIndex] ?? process.steps[0]
   const { ref, visible } = useReveal()
 
   return (
@@ -19,10 +20,10 @@ export function ProcessSection() {
       >
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-[13px] font-semibold tracking-wide text-[#0071E3] uppercase">
-            Процесс внедрения
+            {process.eyebrow}
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-[-0.03em] text-[#1D1D1F] sm:text-5xl sm:leading-[1.08]">
-            Четыре шага до работающей системы.
+            {process.title}
           </h2>
         </div>
 
@@ -32,7 +33,7 @@ export function ProcessSection() {
           role="tablist"
           aria-label="Этапы внедрения"
         >
-          {PROCESS_STEPS.map((step, index) => {
+          {process.steps.map((step, index) => {
             const isActive = index === activeIndex
             return (
               <button
@@ -53,7 +54,7 @@ export function ProcessSection() {
                       isActive ? 'text-[#2997FF]' : 'text-[#6E6E73]'
                     }`}
                   >
-                    Этап {step.number}
+                    {process.stagePrefix} {step.number}
                   </span>
                   <span className={isActive ? 'text-white/60' : 'text-[#6E6E73]'}>
                     {step.duration}
@@ -76,7 +77,7 @@ export function ProcessSection() {
           <div className="grid gap-8 md:grid-cols-12 md:items-center">
             <div className="md:col-span-7">
               <div className="text-xs font-semibold text-[#0071E3]">
-                Этап {activeStep.number} · {activeStep.duration}
+                {process.stagePrefix} {activeStep.number} · {activeStep.duration}
               </div>
               <h3 className="mt-2 text-2xl font-semibold tracking-tight text-[#1D1D1F] sm:text-3xl">
                 {activeStep.title}
@@ -89,7 +90,7 @@ export function ProcessSection() {
             <div className="gloss-pill-surface rounded-[24px] p-6 md:col-span-5">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0071E3]">
                 <FileCheck2 className="h-4 w-4" />
-                Результат этапа
+                {process.resultLabel}
               </div>
               <p className="mt-2 text-[15px] font-medium leading-relaxed text-[#1D1D1F]">
                 {activeStep.deliverable}

@@ -7,9 +7,11 @@ import { SolutionSelector } from './components/SolutionSelector'
 import { ProcessSection } from './components/ProcessSection'
 import { CasesSection } from './components/CasesSection'
 import { ContactSection } from './components/ContactSection'
+import { useContent } from './data/ContentContext'
 
 export function App() {
   const [contactTopic, setContactTopic] = useState('')
+  const { nav, footer } = useContent()
 
   const handleRequestWithTopic = (topic: string) => {
     setContactTopic(topic)
@@ -37,27 +39,38 @@ export function App() {
           <div className="flex items-center gap-2.5 font-medium text-[#1D1D1F]">
             <img
               src="/logo.png"
-              alt="АИС ИНТЕГРАЦИЯ"
+              alt={nav.brand}
               className="h-6 w-auto object-contain"
             />
             <span>
-              © {new Date().getFullYear()} АИС ИНТЕГРАЦИЯ · Цифровые решения в строительстве
+              © {new Date().getFullYear()} {nav.brand} · {footer.tagline}
             </span>
           </div>
           <div className="flex items-center gap-6">
-            <a href="#about" className="transition-colors hover:text-[#1D1D1F]">
-              О компании
-            </a>
-            <a href="#services" className="transition-colors hover:text-[#1D1D1F]">
-              Услуги
-            </a>
-            <a href="#selector" className="transition-colors hover:text-[#1D1D1F]">
-              Конфигуратор
-            </a>
-            <a href="#contact" className="transition-colors hover:text-[#1D1D1F]">
-              Контакты
-            </a>
+            {footer.links.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="transition-colors hover:text-[#1D1D1F]"
+              >
+                {link.label}
+              </a>
+            ))}
           </div>
+        </div>
+        <div className="mx-auto max-w-[1120px] border-t border-white/60 px-4 pt-5 pb-2 text-center text-[11px] leading-relaxed text-[#86868B] sm:px-6 lg:px-8">
+          <p>
+            {footer.requisites.company} · {footer.requisites.inn} ·{' '}
+            {footer.requisites.ogrn}
+          </p>
+          <p>
+            Адрес: {footer.requisites.address} · Адрес для корреспонденции:{' '}
+            {footer.requisites.postalAddress}
+          </p>
+          <p>
+            E-mail: {footer.requisites.email} · Тел.:{' '}
+            {footer.requisites.phone}
+          </p>
         </div>
       </footer>
     </div>
