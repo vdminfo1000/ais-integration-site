@@ -35,8 +35,10 @@ const RTC_CONFIG: RTCConfiguration = {
 
 const rand = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
-export const CallManager = forwardRef<CallHandle, { user: CloudUser }>(
-  function CallManager({ user }, ref) {
+export const CallManager = forwardRef<
+  CallHandle,
+  { user: CloudUser; onIncoming?: (caller: string | null) => void }
+>(function CallManager({ user, onIncoming }, ref) {
     const [phase, setPhase] = useState<Phase>('idle')
     const [mode, setMode] = useState<'audio' | 'video'>('video')
     const [callId, setCallId] = useState('')
@@ -343,6 +345,12 @@ export const CallManager = forwardRef<CallHandle, { user: CloudUser }>(
       const t = setTimeout(() => setPhase('idle'), 40000)
       return () => clearTimeout(t)
     }, [phase])
+
+    /* уведомляем родителя о входящем звонке (мигание кнопки мессенджера) */
+    useEffect(() => {
+      onIncoming?.(phase === 'incoming' ? callerName : null)
+      return () => onIncoming?.(null)
+    }, [phase, callerName, onIncoming])
 
     /* ---------- media controls ---------- */
 

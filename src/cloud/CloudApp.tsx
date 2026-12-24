@@ -8,12 +8,15 @@ import {
   KeyRound,
   LogOut,
   MessageSquare,
+  Minus,
+  X,
 } from 'lucide-react'
 import {
   cloudChangePassword,
   cloudLogin,
   cloudLogout,
   cloudMe,
+  type CloudCompany,
   type CloudUser,
 } from './api'
 import { Messenger } from './Messenger'
@@ -29,7 +32,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
 ]
 
-type Page = { kind: 'chat' } | { kind: 'area'; id: string } | { kind: 'password' }
+type Page = { kind: 'area'; id: string } | { kind: 'password' }
 
 function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   const [login, setLogin] = useState('')
@@ -348,6 +351,8 @@ export function CloudApp() {
   const [mobileNav, setMobileNav] = useState(false)
   const [companyId, setCompanyId] = useState('')
   const callRef = useRef<CallHandle>(null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [incoming, setIncoming] = useState<string | null>(null)
 
   useEffect(() => {
     cloudMe()
@@ -365,7 +370,7 @@ export function CloudApp() {
     user?.companies.find((c) => c.id === companyId) ?? user?.companies[0] ?? null
 
   const currentPage: Page | null =
-    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'chat' })
+    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'password' })
 
   if (booting) {
     return (
@@ -389,14 +394,14 @@ export function CloudApp() {
       </div>
       <button
         type="button"
-        className={navBtn(currentPage?.kind === 'chat')}
+        className={`${navBtn(false)} ${incoming ? 'call-blink' : ''}`}
         onClick={() => {
-          setPage({ kind: 'chat' })
+          setChatOpen(true)
           setMobileNav(false)
         }}
       >
         <MessageSquare className="h-4 w-4" />
-        Мессенджер
+        {incoming ? 'Входящий вызов' : 'Мессенджер'}
       </button>
       {allowedAreas.length === 0 && (
         <div className="rounded-xl bg-amber-50 px-3.5 py-3 text-xs text-amber-700">
@@ -532,24 +537,108 @@ export function CloudApp() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-10">
-          {currentPage?.kind === 'chat' ? (
-            <div className="h-[calc(100vh-10rem)] min-h-96">
-              <Messenger
-                user={user}
-                company={activeCompany}
-                onStartCall={(mode, cid, cname) =>
-                  callRef.current?.startCall(mode, cid, cname)
-                }
-              />
-            </div>
-          ) : currentPage?.kind === 'area' ? (
+          {currentPage?.kind === 'area' ? (
             <AreaPanel id={currentPage.id} />
           ) : (
             <PasswordPanel />
           )}
         </main>
       </div>
-      <CallManager ref={callRef} user={user} />
+      {chatOpen && (
+        <ChatWindow
+          user={user}
+          company={activeCompany}
+          onClose={() => setChatOpen(false)}
+          onStartCall={(mode, cid, cname) => callRef.current?.startCall(mode, cid, cname)}
+        />
+      )}
+      <CallManager ref={callRef} user={user} onIncoming={setIncoming} />
+    </div>
+  )
+}
+
+/* ---------- плавающее окно мессенджера ---------- */
+
+function ChatWindow({
+  user,
+  company,
+  onClose,
+  onStartCall,
+}: {
+  user: CloudUser
+  company: CloudCompany | null
+  onClose: () => void
+  onStartCall: (m: 'audio' | 'video', cid: string, cname: string) => void
+}) {
+  const [min, setMin] = useState(false)
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const winRef = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null)
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = winRef.current
+    if (!el || (e.target as HTMLElement).closest('button')) return
+    const r = el.getBoundingClientRect()
+    drag.current = { sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top }
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !winRef.current) return
+    const w = winRef.current.offsetWidth
+    const nx = Math.min(
+      Math.max(0, drag.current.ox + e.clientX - drag.current.sx),
+      window.innerWidth - Math.min(w, 80),
+    )
+    const ny = Math.min(
+      Math.max(0, drag.current.oy + e.clientY - drag.current.sy),
+      window.innerHeight - 48,
+    )
+    setPos({ x: nx, y: ny })
+  }
+  const onPointerUp = () => {
+    drag.current = null
+  }
+
+  return (
+    <div
+      ref={winRef}
+      className={`fixed right-4 bottom-4 z-40 flex w-[min(430px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-2xl ${
+        min ? '' : 'h-[min(600px,calc(100vh-5rem))]'
+      }`}
+      style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
+    >
+      <div
+        className="flex cursor-move items-center justify-between border-b border-black/10 px-4 py-2.5 select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+      >
+        <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+          <MessageSquare className="h-4 w-4 shrink-0 text-[#0071E3]" />
+          <span className="truncate">Мессенджер{company ? ` · ${company.name}` : ''}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setMin((v) => !v)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6E73] transition-colors hover:bg-black/5"
+            aria-label={min ? 'Развернуть' : 'Свернуть'}
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6E73] transition-colors hover:bg-red-50 hover:text-red-600"
+            aria-label="Закрыть"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      <div className={min ? 'hidden' : 'min-h-0 flex-1'}>
+        <Messenger user={user} company={company} onStartCall={onStartCall} />
+      </div>
     </div>
   )
 }

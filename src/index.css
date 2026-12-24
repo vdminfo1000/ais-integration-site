@@ -437,6 +437,23 @@
   animation: dashFlow 1.4s linear infinite;
 }
 
+/* Мигающая кнопка при входящем звонке (синий ↔ красный) */
+@keyframes callBlink {
+  0%,
+  49.9% {
+    background-color: #0071e3;
+  }
+  50%,
+  100% {
+    background-color: #ff3b30;
+  }
+}
+
+.call-blink {
+  animation: callBlink 0.5s step-end infinite;
+  color: #fff;
+}
+
 /* Pronounced tactile 3D perspective, Z-depth & liquid-glass specular sheen */
 .tilt-3d {
   --rx: 0deg;
