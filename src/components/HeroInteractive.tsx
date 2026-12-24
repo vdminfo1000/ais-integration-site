@@ -6,13 +6,15 @@ import { Tilt3D } from './Tilt3D'
 
 /* ---------- Isometric digital-twin geometry ---------- */
 
-const ISO_X = 38
-const ISO_Y = 19
-const FLOOR_H = 52
-const SLAB_T = 9
-const OX = 280
-const OY = 198
-const GRID = 3 // 3×3 пролёта → 4×4 колонны
+const ISO_X = 36
+const ISO_Y = 18
+const FLOOR_H = 46
+const SLAB_T = 8
+const OX = 310
+const OY = 214
+const GX = 5 // пролёты башни по X
+const GY = 4 // пролёты башни по Y
+const FLOORS = 4
 
 type P = [number, number]
 
@@ -24,42 +26,47 @@ const pts = (arr: P[]) => arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
 const lerp = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
 const up = (p: P, h: number): P => [p[0], p[1] - h]
 
-/** Монолитная плита перекрытия с толщиной (верхняя грань + две видимые боковые). */
+/** Монолитная плита по прямоугольному контуру в осях с толщиной. */
 function Slab({
   level,
+  x0 = 0,
+  y0 = 0,
+  x1 = GX,
+  y1 = GY,
   topFill,
   topStroke,
   dashed,
 }: {
   level: number
+  x0?: number
+  y0?: number
+  x1?: number
+  y1?: number
   topFill: string
   topStroke: string
   dashed?: boolean
 }) {
-  const c0 = iso(0, 0, level)
-  const c1 = iso(GRID, 0, level)
-  const c2 = iso(GRID, GRID, level)
-  const c3 = iso(0, GRID, level)
+  const c0 = iso(x0, y0, level)
+  const c1 = iso(x1, y0, level)
+  const c2 = iso(x1, y1, level)
+  const c3 = iso(x0, y1, level)
   const c1b: P = [c1[0], c1[1] + SLAB_T]
   const c2b: P = [c2[0], c2[1] + SLAB_T]
   const c3b: P = [c3[0], c3[1] + SLAB_T]
   return (
     <g>
-      {/* юго-западная грань */}
       <polygon
         points={pts([c3, c2, c2b, c3b])}
         fill="rgba(8,14,24,0.55)"
         stroke="rgba(255,255,255,0.10)"
         strokeWidth="1"
       />
-      {/* юго-восточная грань */}
       <polygon
         points={pts([c1, c2, c2b, c1b])}
         fill="rgba(14,24,40,0.6)"
         stroke="rgba(255,255,255,0.10)"
         strokeWidth="1"
       />
-      {/* верхняя грань */}
       <polygon
         points={pts([c0, c1, c2, c3])}
         fill={topFill}
@@ -72,26 +79,37 @@ function Slab({
   )
 }
 
-/** Квадратные монолитные колонны этажа (две видимые грани каждой). */
-function Columns({ level, dashed }: { level: number; dashed?: boolean }) {
+/** Квадратные монолитные колонны этажа в диапазоне осей. */
+function Columns({
+  level,
+  x0 = 0,
+  y0 = 0,
+  x1 = GX,
+  y1 = GY,
+  dashed,
+}: {
+  level: number
+  x0?: number
+  y0?: number
+  x1?: number
+  y1?: number
+  dashed?: boolean
+}) {
   const nodes: ReactNode[] = []
-  const w = 4.4 // половина сечения колонны
-  for (let gx = 0; gx <= GRID; gx++) {
-    for (let gy = 0; gy <= GRID; gy++) {
-      const back = gx + gy < GRID // дальние колонны приглушены
+  const w = 4 // половина сечения колонны
+  for (let gx = x0; gx <= x1; gx++) {
+    for (let gy = y0; gy <= y1; gy++) {
+      const back = gx + gy <= (GX + GY) / 2 // дальние колонны приглушены
       const [x, yT] = iso(gx, gy, level + 1)
       const [, yB] = iso(gx, gy, level)
-      const o = back ? 0.55 : 1
       nodes.push(
-        <g key={`${gx}-${gy}`} opacity={o}>
-          {/* юго-западная грань колонны */}
+        <g key={`${gx}-${gy}`} opacity={back ? 0.55 : 1}>
           <polygon
             points={pts([[x - w, yB], [x, yB + w * 0.5], [x, yT + w * 0.5], [x - w, yT]])}
             fill="rgba(140,165,205,0.32)"
             stroke={dashed ? 'rgba(255,255,255,0.3)' : undefined}
             strokeDasharray={dashed ? '4 4' : undefined}
           />
-          {/* юго-восточная грань колонны */}
           <polygon
             points={pts([[x, yB + w * 0.5], [x + w, yB], [x + w, yT], [x, yT + w * 0.5]])}
             fill="rgba(195,215,245,0.4)"
@@ -105,7 +123,7 @@ function Columns({ level, dashed }: { level: number; dashed?: boolean }) {
   return <g>{nodes}</g>
 }
 
-/** Произвольная изометрическая коробка (надстройка, кровельные агрегаты). */
+/** Произвольная изометрическая коробка (кровельные агрегаты). */
 function Box({
   g0x,
   g0y,
@@ -113,7 +131,7 @@ function Box({
   d,
   lv,
   h,
-  topFill = 'rgba(255,255,255,0.13)',
+  topFill = 'rgba(150,165,190,0.4)',
   swFill = 'rgba(10,18,30,0.6)',
   seFill = 'rgba(18,30,48,0.65)',
 }: {
@@ -143,43 +161,53 @@ function Box({
   )
 }
 
-/** Лестнично-лифтовой узел — монолитные стены от фундамента до надстройки. */
+/** Лестнично-лифтовой узел — монолитные стены на всю высоту башни. */
 function Core() {
   const mk = (a: [number, number], b: [number, number]) => {
     const b0 = iso(a[0], a[1], 0)
     const b1 = iso(b[0], b[1], 0)
-    const t0 = iso(a[0], a[1], 3.45)
-    const t1 = iso(b[0], b[1], 3.45)
+    const t0 = iso(a[0], a[1], FLOORS)
+    const t1 = iso(b[0], b[1], FLOORS)
     return pts([b0, b1, t1, t0])
   }
   return (
     <g>
-      <polygon points={mk([1, 0.05], [1, 1.05])} fill="rgba(160,180,215,0.13)" stroke="rgba(255,255,255,0.2)" strokeWidth="1.1" />
-      <polygon points={mk([0.05, 1], [1.05, 1])} fill="rgba(130,150,185,0.12)" stroke="rgba(255,255,255,0.18)" strokeWidth="1.1" />
+      <polygon points={mk([3.7, 0.05], [3.7, 1.0])} fill="rgba(160,180,215,0.13)" stroke="rgba(255,255,255,0.2)" strokeWidth="1.1" />
+      <polygon points={mk([3.75, 1.0], [4.65, 1.0])} fill="rgba(130,150,185,0.12)" stroke="rgba(255,255,255,0.18)" strokeWidth="1.1" />
     </g>
   )
 }
 
-/** Внутренние перегородки этажа (стены с дверными проёмами). */
+/** Внутренние перегородки этажа: коридорная схема с кабинетами и дверными проёмами. */
 const PARTITION_WALLS: { a: [number, number]; b: [number, number] }[][] = [
-  // 1-й этаж — лобби и переговорная
+  // 1-й этаж — лобби, ресепшн и переговорные
   [
-    { a: [1.55, 0.15], b: [1.55, 1.35] },
-    { a: [1.55, 1.95], b: [1.55, 2.85] },
-    { a: [0.15, 2.1], b: [1.05, 2.1] },
+    { a: [0.15, 2.2], b: [1.35, 2.2] },
+    { a: [1.95, 2.2], b: [3.05, 2.2] },
+    { a: [3.65, 2.2], b: [4.85, 2.2] },
+    { a: [1.55, 0.15], b: [1.55, 2.05] },
+    { a: [1.55, 2.35], b: [1.55, 3.0] },
+    { a: [3.2, 0.15], b: [3.2, 2.05] },
+    { a: [4.35, 0.15], b: [4.35, 1.35] },
   ],
-  // 2-й этаж — open-space и кабинеты
+  // 2-й этаж — open-space и кабинеты по периметру
   [
-    { a: [0.15, 1.5], b: [1.15, 1.5] },
-    { a: [1.7, 1.5], b: [2.85, 1.5] },
-    { a: [2.05, 1.5], b: [2.05, 2.85] },
+    { a: [0.15, 1.8], b: [1.2, 1.8] },
+    { a: [1.8, 1.8], b: [2.9, 1.8] },
+    { a: [3.5, 1.8], b: [4.85, 1.8] },
+    { a: [1.55, 1.95], b: [1.55, 3.85] },
+    { a: [3.2, 1.95], b: [3.2, 3.85] },
+    { a: [3.2, 0.15], b: [3.2, 1.65] },
+    { a: [4.5, 1.8], b: [4.5, 3.4] },
   ],
-  // 3-й этаж — зал с перегородкой и нишей
+  // 3-й этаж — смешанная планировка
   [
-    { a: [0.15, 1.0], b: [1.2, 1.0] },
-    { a: [1.8, 1.0], b: [2.85, 1.0] },
-    { a: [1.0, 1.0], b: [1.0, 2.0] },
-    { a: [0.15, 2.3], b: [0.9, 2.3] },
+    { a: [0.15, 2.5], b: [1.0, 2.5] },
+    { a: [1.6, 2.5], b: [4.85, 2.5] },
+    { a: [2.35, 0.15], b: [2.35, 2.35] },
+    { a: [4.0, 0.15], b: [4.0, 2.35] },
+    { a: [0.15, 3.3], b: [1.9, 3.3] },
+    { a: [2.5, 3.3], b: [3.6, 3.3] },
   ],
 ]
 
@@ -208,12 +236,26 @@ function Partitions({ level }: { level: number }) {
   )
 }
 
-/** Панорамное структурное остекление двух южных фасадов этажа. */
-function GlassLevel({ level }: { level: number }) {
+/** Панорамное структурное остекление южных фасадов прямоугольного объёма. */
+function GlassEdges({
+  level,
+  x0,
+  y0,
+  x1,
+  y1,
+  doorAt,
+}: {
+  level: number
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  doorAt?: number
+}) {
   const panels: ReactNode[] = []
   const edges: [number, number, number, number][] = []
-  for (let g = 0; g < GRID; g++) edges.push([g, GRID, g + 1, GRID]) // западный фасад
-  for (let g = 0; g < GRID; g++) edges.push([GRID, g, GRID, g + 1]) // восточный фасад
+  for (let g = x0; g < x1; g++) edges.push([g, y1, g + 1, y1]) // западный фасад (по X)
+  for (let g = y0; g < y1; g++) edges.push([x1, g, x1, g + 1]) // восточный фасад (по Y)
   edges.forEach(([ax, ay, bx, by], i) => {
     const b0 = iso(ax, ay, level)
     const b1 = iso(bx, by, level)
@@ -221,18 +263,17 @@ function GlassLevel({ level }: { level: number }) {
     const t1a = iso(bx, by, level + 1)
     const t0: P = [t0a[0], t0a[1] + SLAB_T]
     const t1: P = [t1a[0], t1a[1] + SLAB_T]
-    const isDoor = level === 0 && i === 2 // входная группа на западном фасаде
+    const isDoor = doorAt === i
     const s0 = lerp(b0, t0, 0.78)
     const s1 = lerp(b1, t1, 0.78)
     panels.push(
       <g key={i}>
         <polygon
           points={pts([b0, b1, t1, t0])}
-          fill={isDoor ? 'rgba(15,35,60,0.5)' : 'url(#glassGrad)'}
+          fill={isDoor ? 'rgba(15,35,60,0.55)' : 'url(#glassGrad)'}
           stroke="rgba(150,205,255,0.32)"
           strokeWidth="0.9"
         />
-        {/* импосты — трети пролёта */}
         {[1 / 3, 2 / 3].map((f) => {
           const l = lerp(b0, b1, f)
           const u = lerp(t0, t1, f)
@@ -240,7 +281,7 @@ function GlassLevel({ level }: { level: number }) {
             <line key={f} x1={l[0]} y1={l[1]} x2={u[0]} y2={u[1]} stroke="rgba(185,220,255,0.2)" strokeWidth="0.8" />
           )
         })}
-        {/* глухая зона у перекрытия (спандрель) */}
+        {/* спандрельная зона у перекрытия */}
         <polygon points={pts([s0, s1, t1, t0])} fill="rgba(8,20,38,0.34)" />
         <line x1={s0[0]} y1={s0[1]} x2={s1[0]} y2={s1[1]} stroke="rgba(185,220,255,0.2)" strokeWidth="0.8" />
         {isDoor && (
@@ -249,7 +290,7 @@ function GlassLevel({ level }: { level: number }) {
             y1={lerp(b0, b1, 0.5)[1]}
             x2={lerp(t0, t1, 0.5)[0]}
             y2={lerp(t0, t1, 0.5)[1] + 6}
-            stroke="rgba(200,230,255,0.5)"
+            stroke="rgba(200,230,255,0.55)"
             strokeWidth="1.4"
           />
         )}
@@ -259,14 +300,14 @@ function GlassLevel({ level }: { level: number }) {
   return <g>{panels}</g>
 }
 
-/** Парапет по периметру кровли. */
-function Parapet() {
-  const h = 9
+/** Парапет по периметру плоской кровли. */
+function Parapet({ x0, y0, x1, y1, lv }: { x0: number; y0: number; x1: number; y1: number; lv: number }) {
+  const h = 8
   const walls: [P, P][] = [
-    [iso(0, 0, 3), iso(0, GRID, 3)],
-    [iso(0, 0, 3), iso(GRID, 0, 3)],
-    [iso(0, GRID, 3), iso(GRID, GRID, 3)],
-    [iso(GRID, 0, 3), iso(GRID, GRID, 3)],
+    [iso(x0, y0, lv), iso(x0, y1, lv)],
+    [iso(x0, y0, lv), iso(x1, y0, lv)],
+    [iso(x0, y1, lv), iso(x1, y1, lv)],
+    [iso(x1, y0, lv), iso(x1, y1, lv)],
   ]
   return (
     <g>
@@ -283,97 +324,113 @@ function Parapet() {
   )
 }
 
-/** Маркиза над входной группой на южном углу. */
-function Canopy() {
-  const lv = 0.72
-  const c = [iso(1.8, GRID, lv), iso(2.95, GRID, lv), iso(2.95, 3.7, lv), iso(1.8, 3.7, lv)]
-  return (
-    <g>
-      <polygon points={pts(c)} fill="rgba(20,34,55,0.78)" stroke="#5AC8FA" strokeOpacity="0.45" strokeWidth="1.1" />
-      {[
-        [2.05, 3.62],
-        [2.85, 3.62],
-      ].map(([gx, gy], i) => {
-        const [x, yT] = iso(gx, gy, lv - 0.04)
-        const [, yB] = iso(gx, gy, -0.02)
-        return <line key={i} x1={x} y1={yT} x2={x} y2={yB} stroke="rgba(210,225,250,0.5)" strokeWidth="3" strokeLinecap="round" />
-      })}
-    </g>
-  )
-}
-
 /** Прямоугольный воздуховод ОВиК под перекрытием. */
-function Duct({ level }: { level: number }) {
-  const g1 = 0.35
-  const g2 = 2.6
-  const gy = 2.25
-  const dy = SLAB_T + 9
-  const h = 10
-  const s: P = [-9, -4.5] // глубина сечения в изометрии
-  const A = iso(g1, gy, level)
-  const B = iso(g2, gy, level)
+function Duct({
+  level,
+  at,
+  from,
+  to,
+  dir = 'x',
+  h = 10,
+  dy = SLAB_T + 9,
+}: {
+  level: number
+  at: number
+  from: number
+  to: number
+  dir?: 'x' | 'y'
+  h?: number
+  dy?: number
+}) {
+  const s: P = dir === 'x' ? [-8, -4] : [8, -4] // глубина сечения в изометрии
+  const A = dir === 'x' ? iso(from, at, level) : iso(at, from, level)
+  const B = dir === 'x' ? iso(to, at, level) : iso(at, to, level)
   const a: P = [A[0], A[1] + dy]
   const b: P = [B[0], B[1] + dy]
   const as: P = [a[0] + s[0], a[1] + s[1]]
   const bs: P = [b[0] + s[0], b[1] + s[1]]
   return (
     <g>
-      {/* верхняя грань */}
       <polygon points={pts([a, b, bs, as])} fill="rgba(150,165,190,0.5)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
-      {/* лицевая грань */}
       <polygon points={pts([a, b, [b[0], b[1] + h], [a[0], a[1] + h]])} fill="rgba(92,107,132,0.58)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
-      {/* торец */}
       <polygon points={pts([b, bs, [bs[0], bs[1] + h], [b[0], b[1] + h]])} fill="rgba(70,82,105,0.62)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
-      {/* хомуты по длине */}
-      {[0.25, 0.55, 0.85].map((f) => {
+      {[0.25, 0.5, 0.75].map((f) => {
         const p = lerp(a, b, f)
-        return <line key={f} x1={p[0]} y1={p[1]} x2={p[0]} y2={p[1] + h} stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
+        const ps = lerp(as, bs, f)
+        return (
+          <line key={f} x1={p[0]} y1={p[1]} x2={ps[0]} y2={ps[1] + h} stroke="rgba(255,255,255,0.14)" strokeWidth="0.8" />
+        )
       })}
     </g>
   )
 }
 
-/** Подпотолочные трассы инженерных систем этажа: воздуховод + трубы с отводами + коробки. */
+/** Детализированные трассы инженерных систем этажа. */
 function MepRuns({ level, flow }: { level: number; flow: boolean }) {
   const cls = flow ? 'mep-flow' : undefined
   const run = (gx: number, gy: number, dy = SLAB_T + 14): P => {
     const [x, y] = iso(gx, gy, level)
     return [x, y + dy]
   }
-  const seg = (arr: P[]) => pts(arr)
   return (
     <g>
-      <Duct level={level} />
-      {/* водоснабжение с отводом */}
+      {/* приточный воздуховод + ответвление */}
+      <Duct level={level} at={1.3} from={0.35} to={4.55} h={11} />
+      <Duct level={level} at={2.0} from={2.0} to={3.3} dir="y" h={7} dy={SLAB_T + 12} />
+      {/* вытяжной воздуховод меньшего сечения */}
+      <Duct level={level} at={1.75} from={0.6} to={3.3} h={7} dy={SLAB_T + 11} />
+      {/* диффузоры под приточным воздуховодом */}
+      {[0.9, 2.1, 3.4, 4.3].map((gx) => {
+        const [x, y] = run(gx, 1.3, SLAB_T + 23)
+        return <rect key={gx} x={x - 2.6} y={y - 2.6} width="5.2" height="5.2" rx="0.8" fill="rgba(150,165,190,0.45)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
+      })}
+      {/* водоснабжение: подача и обратка парой */}
       <polyline
-        points={seg([run(0.25, 2.6, 17), run(1.5, 2.6, 17), run(1.5, 1.75, 17)])}
+        points={pts([run(4.25, 0.2, 16), run(4.25, 3.6, 16), run(3.5, 3.6, 16)])}
         stroke="#2997FF"
-        strokeWidth="2.4"
+        strokeWidth="2.3"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
         className={cls}
       />
-      {/* электрика */}
       <polyline
-        points={seg([run(0.3, 1.5, 16), run(2.7, 1.5, 16)])}
-        stroke="#BF5AF2"
-        strokeWidth="1.8"
+        points={pts([run(4.45, 0.2, 18.5), run(4.45, 3.7, 18.5), run(3.6, 3.7, 18.5)])}
+        stroke="#64D2FF"
+        strokeWidth="1.7"
         strokeLinecap="round"
+        strokeLinejoin="round"
         fill="none"
         className={cls}
       />
-      {/* спринклер/отопление */}
+      {/* задвижки на подаче и обратке */}
+      {[1.2, 2.6].map((gy) => {
+        const [x, y] = run(4.25, gy, 16)
+        return <circle key={gy} cx={x} cy={y} r="2.2" fill="#0B1524" stroke="#2997FF" strokeWidth="1.1" />
+      })}
+      {/* спринклерная магистраль с оросителями */}
       <polyline
-        points={seg([run(1.05, 0.2, 20), run(1.05, 2.8, 20)])}
+        points={pts([run(0.25, 3.3, 20), run(4.6, 3.3, 20)])}
         stroke="#5AC8FA"
         strokeWidth="2"
         strokeLinecap="round"
         fill="none"
         className={cls}
       />
+      {[0.8, 1.6, 2.4, 3.2, 4.0].map((gx) => {
+        const [x, y] = run(gx, 3.3, 20)
+        return <line key={gx} x1={x} y1={y} x2={x} y2={y + 4.5} stroke="#5AC8FA" strokeWidth="1.3" strokeLinecap="round" />
+      })}
+      {/* кабельный лоток с перемычками */}
+      <polyline points={pts([run(0.3, 0.7, 15), run(4.7, 0.7, 15)])} stroke="#BF5AF2" strokeWidth="1.6" strokeLinecap="round" fill="none" className={cls} />
+      <polyline points={pts([run(0.3, 0.7, 17.5), run(4.7, 0.7, 17.5)])} stroke="#BF5AF2" strokeWidth="1.1" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
+      {[0.8, 1.8, 2.8, 3.8].map((gx) => {
+        const [x, y1] = run(gx, 0.7, 15)
+        const [, y2] = run(gx, 0.7, 17.5)
+        return <line key={gx} x1={x} y1={y1} x2={x} y2={y2} stroke="#BF5AF2" strokeWidth="0.9" strokeOpacity="0.6" />
+      })}
       {/* узловые коробки */}
-      {[run(1.05, 1.5), run(2.05, 1.5), run(1.5, 2.6)].map(([x, y], i) => (
+      {[run(1.05, 2.6), run(2.6, 3.3), run(4.25, 3.6)].map(([x, y], i) => (
         <rect key={i} x={x - 2.4} y={y - 2.4} width="4.8" height="4.8" rx="1.2" fill="#0B1524" stroke="#5AC8FA" strokeWidth="1" />
       ))}
     </g>
@@ -384,7 +441,7 @@ function MepRuns({ level, flow }: { level: number; flow: boolean }) {
 function MepRisers({ flow }: { flow: boolean }) {
   const cls = flow ? 'mep-flow' : undefined
   const riser = (gx: number, gy: number, color: string, w: number) => {
-    const [x, yTop] = iso(gx, gy, 3)
+    const [x, yTop] = iso(gx, gy, FLOORS)
     const [, yBot] = iso(gx, gy, 0)
     return (
       <line
@@ -402,9 +459,11 @@ function MepRisers({ flow }: { flow: boolean }) {
   }
   return (
     <g>
-      {riser(0.5, 0.5, '#BF5AF2', 2.6)}
-      {riser(2.65, 2.65, '#5AC8FA', 3)}
-      {riser(2.65, 0.35, '#2997FF', 2.2)}
+      {riser(4.3, 0.4, '#BF5AF2', 2.4)}
+      {riser(4.55, 3.9, '#2997FF', 2.8)}
+      {riser(4.35, 3.95, '#64D2FF', 1.8)}
+      {riser(0.4, 3.9, '#5AC8FA', 2.4)}
+      {riser(0.45, 0.45, '#FF9F0A', 3)}
     </g>
   )
 }
@@ -514,8 +573,8 @@ export function HeroInteractive() {
               <div className="lg:col-span-7">
                 <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-transparent p-4 sm:p-6">
                   <svg
-                    viewBox="0 0 560 360"
-                    className="mx-auto h-64 w-full sm:h-80"
+                    viewBox="0 0 620 470"
+                    className="mx-auto h-72 w-full sm:h-[26rem]"
                     fill="none"
                     role="img"
                     aria-label={`Интерактивная 3D-схема объекта: ${activeStage.label}`}
@@ -540,27 +599,48 @@ export function HeroInteractive() {
                       </linearGradient>
                     </defs>
 
-                    {/* Плоскость-основание с разбивочной сеткой осей */}
+                    {/* Плоскость-основание с разбивочной сеткой и маркировкой осей */}
                     <polygon
-                      points={pts([iso(-0.6, -0.6, -0.4), iso(3.6, -0.6, -0.4), iso(3.6, 3.6, -0.4), iso(-0.6, 3.6, -0.4)])}
+                      points={pts([iso(-0.7, -0.7, -0.4), iso(5.7, -0.7, -0.4), iso(5.7, 6.7, -0.4), iso(-0.7, 6.7, -0.4)])}
                       fill="rgba(255,255,255,0.025)"
                       stroke="rgba(255,255,255,0.12)"
                       strokeWidth="1"
                     />
-                    {[0, 1, 2, 3].map((g) => {
-                      const [ax, ay] = iso(g, -0.6, -0.4)
-                      const [bx, by] = iso(g, 3.6, -0.4)
-                      const [cx, cy] = iso(-0.6, g, -0.4)
-                      const [dx, dy2] = iso(3.6, g, -0.4)
+                    {Array.from({ length: GX + 1 }, (_, g) => {
+                      const [ax, ay] = iso(g, -0.7, -0.4)
+                      const [bx, by] = iso(g, 6.4, -0.4)
+                      return <line key={g} x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                    })}
+                    {Array.from({ length: GY + 1 }, (_, g) => {
+                      const [cx, cy] = iso(-0.7, g, -0.4)
+                      const [dx, dy2] = iso(6.0, g, -0.4)
+                      return <line key={g} x1={cx} y1={cy} x2={dx} y2={dy2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                    })}
+                    {/* осевые марки: 1–6 с юга, А–Д с востока */}
+                    {Array.from({ length: GX + 1 }, (_, g) => {
+                      const [x, y] = iso(g, 6.5, -0.4)
                       return (
                         <g key={g}>
-                          <line x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
-                          <line x1={cx} y1={cy} x2={dx} y2={dy2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                          <circle cx={x} cy={y} r="6.5" fill="#0B1524" stroke="rgba(255,255,255,0.35)" strokeWidth="0.9" />
+                          <text x={x} y={y + 3} fontSize="8" fill="rgba(255,255,255,0.65)" textAnchor="middle" fontFamily="ui-monospace, monospace">
+                            {g + 1}
+                          </text>
+                        </g>
+                      )
+                    })}
+                    {['А', 'Б', 'В', 'Г', 'Д'].map((ch, g) => {
+                      const [x, y] = iso(6.05, g, -0.4)
+                      return (
+                        <g key={ch}>
+                          <circle cx={x} cy={y} r="6.5" fill="#0B1524" stroke="rgba(255,255,255,0.35)" strokeWidth="0.9" />
+                          <text x={x} y={y + 3} fontSize="8" fill="rgba(255,255,255,0.65)" textAnchor="middle">
+                            {ch}
+                          </text>
                         </g>
                       )
                     })}
 
-                    {/* Здание: каркас, перегородки, остекление, кровля */}
+                    {/* Башня: каркас, перегородки, остекление, плоская кровля */}
                     <g
                       className="transition-opacity duration-500"
                       style={{ opacity: showStructure ? 1 : 0.14 }}
@@ -571,15 +651,15 @@ export function HeroInteractive() {
                         topStroke={activeId === 'build' ? '#5AC8FA' : 'rgba(255,255,255,0.26)'}
                       />
                       <Core />
-                      {[0, 1, 2].map((lv) => (
+                      {Array.from({ length: FLOORS }, (_, lv) => (
                         <g key={lv}>
                           <Partitions level={lv} />
-                          <Columns level={lv} dashed={lv === 2 && activeId === 'build'} />
-                          <GlassLevel level={lv} />
+                          <Columns level={lv} dashed={lv === FLOORS - 1 && activeId === 'build'} />
+                          <GlassEdges level={lv} x0={0} y0={0} x1={GX} y1={GY} doorAt={lv === 0 ? 8 : undefined} />
                           <Slab
                             level={lv + 1}
                             topFill={
-                              lv + 1 === 3
+                              lv + 1 === FLOORS
                                 ? activeId === 'operate'
                                   ? 'url(#planeGreen)'
                                   : activeId === 'build'
@@ -587,12 +667,12 @@ export function HeroInteractive() {
                                     : 'url(#planeGlass)'
                                 : activeId === 'build'
                                   ? 'url(#planeBlue)'
-                                  : activeId === 'design' && lv + 1 === 2
+                                  : activeId === 'design' && lv + 1 === FLOORS - 1
                                     ? 'url(#planeBlue)'
                                     : 'url(#planeGlass)'
                             }
                             topStroke={
-                              lv + 1 === 3
+                              lv + 1 === FLOORS
                                 ? activeId === 'operate'
                                   ? '#30D158'
                                   : activeId === 'build'
@@ -600,33 +680,53 @@ export function HeroInteractive() {
                                     : 'rgba(255,255,255,0.35)'
                                 : activeId === 'build'
                                   ? '#5AC8FA'
-                                  : activeId === 'design' && lv + 1 === 2
+                                  : activeId === 'design' && lv + 1 === FLOORS - 1
                                     ? '#2997FF'
                                     : 'rgba(255,255,255,0.28)'
                             }
-                            dashed={lv + 1 === 3 && activeId === 'build'}
+                            dashed={lv + 1 === FLOORS && activeId === 'build'}
                           />
                         </g>
                       ))}
 
-                      {/* Кровля: парапет, надстройка ЛЛУ, кровельные агрегаты, антенна */}
-                      <Parapet />
-                      <Box g0x={0} g0y={0} w={1.35} d={1.35} lv={3} h={0.45} />
-                      <Box g0x={1.9} g0y={0.45} w={0.55} d={0.55} lv={3} h={0.28} topFill="rgba(150,165,190,0.4)" />
-                      <Box g0x={2.5} g0y={1.7} w={0.42} d={0.42} lv={3} h={0.24} topFill="rgba(150,165,190,0.4)" />
+                      {/* Кровля: парапет, вентиляторы, молниеприёмники */}
+                      <Parapet x0={0} y0={0} x1={GX} y1={GY} lv={FLOORS} />
+                      <Box g0x={0.6} g0y={0.5} w={0.55} d={0.55} lv={FLOORS} h={0.28} />
+                      <Box g0x={2.2} g0y={1.3} w={0.45} d={0.45} lv={FLOORS} h={0.22} />
+                      <Box g0x={3.6} g0y={2.7} w={0.6} d={0.5} lv={FLOORS} h={0.3} />
+                      {[
+                        [1.1, 2.6],
+                        [4.4, 0.9],
+                      ].map(([gx, gy], i) => {
+                        const [x, yT] = iso(gx, gy, FLOORS + 0.42)
+                        const [, yB] = iso(gx, gy, FLOORS + 0.05)
+                        return <line key={i} x1={x} y1={yT} x2={x} y2={yB} stroke="rgba(255,255,255,0.4)" strokeWidth="1.3" />
+                      })}
+
+                      {/* Подиум 1 этаж перед башней (переговорный центр) */}
+                      <Slab level={0} x0={1} y0={4} x1={3} y1={6} topFill="url(#planeGlass)" topStroke="rgba(255,255,255,0.3)" />
                       {(() => {
-                        const [x, yT] = iso(0.67, 0.67, 3.85)
-                        const [, yB] = iso(0.67, 0.67, 3.45)
+                        const b0 = iso(1.2, 5.05, 0)
+                        const b1 = iso(2.8, 5.05, 0)
+                        const t0a = iso(1.2, 5.05, 1)
+                        const t1a = iso(2.8, 5.05, 1)
                         return (
-                          <line x1={x} y1={yT} x2={x} y2={yB} stroke="rgba(255,255,255,0.4)" strokeWidth="1.4" />
+                          <polygon
+                            points={pts([b0, b1, [t1a[0], t1a[1] + SLAB_T], [t0a[0], t0a[1] + SLAB_T]])}
+                            fill="rgba(205,220,245,0.10)"
+                            stroke="rgba(255,255,255,0.17)"
+                            strokeWidth="1"
+                          />
                         )
                       })()}
-
-                      <Canopy />
+                      <Columns level={0} x0={1} y0={4} x1={3} y1={6} />
+                      <GlassEdges level={0} x0={1} y0={4} x1={3} y1={6} doorAt={1} />
+                      <Slab level={1} x0={1} y0={4} x1={3} y1={6} topFill="url(#planeGlass)" topStroke="rgba(255,255,255,0.32)" />
+                      <Parapet x0={1} y0={4} x1={3} y1={6} lv={1} />
 
                       {/* Отметки этажей */}
-                      {[0, 1, 2, 3].map((lv) => {
-                        const [x, y] = iso(GRID, 0, lv)
+                      {Array.from({ length: FLOORS + 1 }, (_, lv) => {
+                        const [x, y] = iso(GX, 0, lv)
                         return (
                           <text
                             key={lv}
@@ -636,20 +736,20 @@ export function HeroInteractive() {
                             fill="rgba(255,255,255,0.42)"
                             fontFamily="ui-monospace, monospace"
                           >
-                            {`+${(lv * 3.6).toFixed(3)}`}
+                            {`+${(lv * 3.3).toFixed(3)}`}
                           </text>
                         )
                       })}
                     </g>
 
-                    {/* Инженерные сети: подпотолочные трассы + стояки */}
+                    {/* Инженерные сети: трассы по этажам + стояки */}
                     <g
                       className="transition-opacity duration-500"
                       style={{ opacity: showEngineering ? 1 : 0 }}
                     >
-                      <MepRuns level={1} flow={activeId === 'design'} />
-                      <MepRuns level={2} flow={activeId === 'design'} />
-                      <MepRuns level={3} flow={activeId === 'design'} />
+                      {[1, 2, 3, 4].map((lv) => (
+                        <MepRuns key={lv} level={lv} flow={activeId === 'design'} />
+                      ))}
                       <MepRisers flow={activeId === 'design'} />
                     </g>
 
@@ -661,12 +761,14 @@ export function HeroInteractive() {
                       {(
                         [
                           [0, 1, 0.55, '#30D158'],
-                          [1, 0, 1.5, '#2997FF'],
-                          [2, 0, 2.55, '#30D158'],
-                          [3, 1, 1.5, '#FF9F0A'],
-                          [3, 3, 0.6, '#5AC8FA'],
-                          [2, 3, 2.55, '#30D158'],
-                          [0, 0, 2.5, '#30D158'],
+                          [1.5, 0, 1.5, '#2997FF'],
+                          [4.5, 0, 2.55, '#30D158'],
+                          [5, 1, 1.5, '#FF9F0A'],
+                          [5, 4, 0.6, '#5AC8FA'],
+                          [2.5, 4, 3.6, '#30D158'],
+                          [3.1, 2.2, 2.5, '#2997FF'],
+                          [0, 4, 3.5, '#30D158'],
+                          [2, 5.4, 0.55, '#5AC8FA'],
                         ] as [number, number, number, string][]
                       ).map(([gx, gy, lv, color], i) => {
                         const [cx, cy] = iso(gx, gy, lv)
