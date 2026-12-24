@@ -132,7 +132,7 @@ export function Messenger({
         <div>
           <div className="text-sm font-semibold">Мессенджер · {company.name}</div>
           <div className="text-xs text-[#86868B]">
-            {members.map((m) => m.name).join(', ')}
+            {members.map((m) => (m.position ? `${m.name} (${m.position})` : m.name)).join(', ')}
           </div>
         </div>
         <div className="flex gap-2">
@@ -174,6 +174,12 @@ export function Messenger({
                 {!own && (
                   <div className="mb-0.5 text-[11px] font-medium text-[#0071E3]">
                     {m.from_name}
+                    {members.find((x) => x.id === m.from)?.position && (
+                      <span className="font-normal text-[#86868B]">
+                        {' '}
+                        · {members.find((x) => x.id === m.from)?.position}
+                      </span>
+                    )}
                   </div>
                 )}
                 {m.file && (

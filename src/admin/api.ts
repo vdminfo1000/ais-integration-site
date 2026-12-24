@@ -117,6 +117,7 @@ export interface CloudUser {
   id: string
   login: string
   name: string
+  position?: string
   areas: string[]
   companies: CloudCompany[]
 }
@@ -133,6 +134,7 @@ export interface CloudUserPayload {
   id?: string
   login: string
   name?: string
+  position?: string
   password?: string
   areas: string[]
   companies: string[]

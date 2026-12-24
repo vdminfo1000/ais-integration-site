@@ -8,6 +8,7 @@ export interface CloudUser {
   id: string
   login: string
   name: string
+  position?: string
   areas: string[]
   companies: CloudCompany[]
 }
@@ -76,6 +77,7 @@ export interface CloudMember {
   id: string
   login: string
   name: string
+  position?: string
 }
 
 export interface ChatMessage {

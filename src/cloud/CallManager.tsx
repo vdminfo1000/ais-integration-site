@@ -110,6 +110,24 @@ export const CallManager = forwardRef<CallHandle, { user: CloudUser }>(
             removePeer(userId)
           }
         }
+        pc.onnegotiationneeded = () => {
+          /* re-offer для треков, добавленных в ходе звонка (экран в аудиозвонке) */
+          if (!pc.remoteDescription || pc.signalingState !== 'stable') return
+          void (async () => {
+            try {
+              const offer = await pc.createOffer()
+              await pc.setLocalDescription(offer)
+              await cloudSignal(
+                companyIdRef.current,
+                'offer',
+                { call_id: callIdRef.current, sdp: offer.sdp },
+                userId,
+              )
+            } catch {
+              /* ignore */
+            }
+          })()
+        }
         if (localStream.current) {
           for (const t of localStream.current.getTracks()) pc.addTrack(t, localStream.current)
         }

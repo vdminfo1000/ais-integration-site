@@ -203,6 +203,7 @@ function public_cloud_user(array $u, array $companiesFile): array {
         'id' => $u['id'],
         'login' => $u['login'],
         'name' => $u['name'] ?? $u['login'],
+        'position' => $u['position'] ?? '',
         'areas' => array_values(array_intersect($u['areas'] ?? [], CLOUD_AREAS)),
         'companies' => $companies,
     ];
@@ -579,6 +580,7 @@ switch ($action) {
         $login = trim((string)($in['login'] ?? ''));
         $password = (string)($in['password'] ?? '');
         $name = trim((string)($in['name'] ?? ''));
+        $position = trim((string)($in['position'] ?? ''));
         $areas = array_values(array_intersect(
             is_array($in['areas'] ?? null) ? $in['areas'] : [],
             CLOUD_AREAS
@@ -608,6 +610,7 @@ switch ($action) {
                 'id' => bin2hex(random_bytes(8)),
                 'login' => $login,
                 'name' => $name !== '' ? $name : $login,
+                'position' => $position,
                 'hash' => password_hash($password, PASSWORD_DEFAULT),
                 'areas' => $areas,
                 'companies' => $companies,
@@ -626,6 +629,7 @@ switch ($action) {
             }
             $users[$idx]['login'] = $login;
             $users[$idx]['name'] = $name !== '' ? $name : $login;
+            $users[$idx]['position'] = $position;
             $users[$idx]['areas'] = $areas;
             $users[$idx]['companies'] = $companies;
             if ($password !== '') {
@@ -747,7 +751,7 @@ switch ($action) {
         $members = [];
         foreach ($cloudFile['users'] as $u) {
             if (in_array($cid, $u['companies'] ?? [], true)) {
-                $members[] = ['id' => $u['id'], 'login' => $u['login'], 'name' => $u['name'] ?? $u['login']];
+                $members[] = ['id' => $u['id'], 'login' => $u['login'], 'name' => $u['name'] ?? $u['login'], 'position' => $u['position'] ?? ''];
             }
         }
         respond(200, ['members' => $members, 'me' => $cu['id']]);

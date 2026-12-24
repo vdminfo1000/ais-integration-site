@@ -23,6 +23,7 @@ interface UserForm {
   id: string
   login: string
   name: string
+  position: string
   password: string
   areas: string[]
   companies: string[]
@@ -38,6 +39,7 @@ const emptyUser: UserForm = {
   id: '',
   login: '',
   name: '',
+  position: '',
   password: '',
   areas: [],
   companies: [],
@@ -228,6 +230,7 @@ export function CloudPanel() {
       id: u.id,
       login: u.login,
       name: u.name,
+      position: u.position ?? '',
       password: '',
       areas: u.areas,
       companies: u.companies.map((c) => c.id),
@@ -259,6 +262,7 @@ export function CloudPanel() {
         id: userForm.id || undefined,
         login: userForm.login.trim(),
         name: userForm.name.trim() || undefined,
+        position: userForm.position.trim() || undefined,
         password: userForm.password || undefined,
         areas: userForm.areas,
         companies: userForm.companies,
@@ -367,7 +371,12 @@ export function CloudPanel() {
             {users.map((u) => (
               <tr key={u.id} className="border-b border-black/5 last:border-0">
                 <td className="px-4 py-3 font-medium">{u.login}</td>
-                <td className="px-4 py-3">{u.name}</td>
+                <td className="px-4 py-3">
+                  {u.name}
+                  {u.position && (
+                    <span className="mt-0.5 block text-xs text-[#86868B]">{u.position}</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-xs text-[#6E6E73]">
                   {u.companies.map((c) => c.name).join(', ') || '—'}
                 </td>
@@ -400,7 +409,7 @@ export function CloudPanel() {
         <h3 className="mb-4 text-base font-semibold">
           {userForm.id ? `Редактирование: ${userForm.login}` : 'Новый пользователь облака'}
         </h3>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Логин</span>
             <input
@@ -419,6 +428,15 @@ export function CloudPanel() {
               value={userForm.name}
               onChange={(e) => setUserForm((f) => ({ ...f, name: e.target.value }))}
               placeholder="Иван Петров"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Должность</span>
+            <input
+              className={inputCls}
+              value={userForm.position}
+              onChange={(e) => setUserForm((f) => ({ ...f, position: e.target.value }))}
+              placeholder="Инженер ПТО"
             />
           </label>
           <label className="block">
