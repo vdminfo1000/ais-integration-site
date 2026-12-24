@@ -1,8 +1,201 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronRight, Layers, ShieldCheck, Activity } from 'lucide-react'
 import { type LifecycleStage } from '../data/content'
 import { useContent } from '../data/ContentContext'
 import { Tilt3D } from './Tilt3D'
+
+/* ---------- Isometric digital-twin geometry ---------- */
+
+const ISO_X = 38
+const ISO_Y = 19
+const FLOOR_H = 52
+const SLAB_T = 9
+const OX = 280
+const OY = 198
+const GRID = 3 // 3×3 пролёта → 4×4 колонны
+
+type P = [number, number]
+
+function iso(gx: number, gy: number, lv: number): P {
+  return [OX + (gx - gy) * ISO_X, OY + (gx + gy) * ISO_Y - lv * FLOOR_H]
+}
+
+const pts = (arr: P[]) => arr.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
+
+/** Монолитная плита перекрытия с толщиной (верхняя грань + две видимые боковые). */
+function Slab({
+  level,
+  topFill,
+  topStroke,
+  dashed,
+}: {
+  level: number
+  topFill: string
+  topStroke: string
+  dashed?: boolean
+}) {
+  const c0 = iso(0, 0, level)
+  const c1 = iso(GRID, 0, level)
+  const c2 = iso(GRID, GRID, level)
+  const c3 = iso(0, GRID, level)
+  const c1b: P = [c1[0], c1[1] + SLAB_T]
+  const c2b: P = [c2[0], c2[1] + SLAB_T]
+  const c3b: P = [c3[0], c3[1] + SLAB_T]
+  return (
+    <g>
+      {/* юго-западная грань */}
+      <polygon
+        points={pts([c3, c2, c2b, c3b])}
+        fill="rgba(8,14,24,0.55)"
+        stroke="rgba(255,255,255,0.10)"
+        strokeWidth="1"
+      />
+      {/* юго-восточная грань */}
+      <polygon
+        points={pts([c1, c2, c2b, c1b])}
+        fill="rgba(14,24,40,0.6)"
+        stroke="rgba(255,255,255,0.10)"
+        strokeWidth="1"
+      />
+      {/* верхняя грань */}
+      <polygon
+        points={pts([c0, c1, c2, c3])}
+        fill={topFill}
+        stroke={topStroke}
+        strokeWidth="1.4"
+        strokeDasharray={dashed ? '7 5' : undefined}
+        className="transition-all duration-500"
+      />
+    </g>
+  )
+}
+
+/** Колонны этажа между отметками level → level+1. */
+function Columns({ level, dashed }: { level: number; dashed?: boolean }) {
+  const nodes: ReactNode[] = []
+  for (let gx = 0; gx <= GRID; gx++) {
+    for (let gy = 0; gy <= GRID; gy++) {
+      const back = gx + gy < GRID // дальние колонны приглушены
+      const [x, yTop] = iso(gx, gy, level + 1)
+      const [, yBot] = iso(gx, gy, level)
+      nodes.push(
+        <line
+          key={`${gx}-${gy}`}
+          x1={x}
+          y1={yTop}
+          x2={x}
+          y2={yBot}
+          stroke={back ? 'rgba(190,215,255,0.28)' : 'rgba(205,225,255,0.55)'}
+          strokeWidth={back ? 4 : 5}
+          strokeLinecap="round"
+          strokeDasharray={dashed ? '5 5' : undefined}
+        />,
+      )
+    }
+  }
+  return <g>{nodes}</g>
+}
+
+/** Надстройка (венткамера/лестнично-лифтовой узел) на кровле. */
+function Penthouse() {
+  const B = 1.35
+  const H = 0.45
+  const b0 = iso(0, 0, 3)
+  const b1 = iso(B, 0, 3)
+  const b2 = iso(B, B, 3)
+  const b3 = iso(0, B, 3)
+  const t0 = iso(0, 0, 3 + H)
+  const t1 = iso(B, 0, 3 + H)
+  const t2 = iso(B, B, 3 + H)
+  const t3 = iso(0, B, 3 + H)
+  return (
+    <g>
+      <polygon points={pts([b3, b2, t2, t3])} fill="rgba(10,18,30,0.6)" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+      <polygon points={pts([b1, b2, t2, t1])} fill="rgba(18,30,48,0.65)" stroke="rgba(255,255,255,0.14)" strokeWidth="1" />
+      <polygon points={pts([t0, t1, t2, t3])} fill="rgba(255,255,255,0.13)" stroke="rgba(255,255,255,0.35)" strokeWidth="1.2" />
+      <polygon points={pts([b0, b1, b2, b3])} fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="1" />
+    </g>
+  )
+}
+
+/** Подпотолочные трассы инженерных систем этажа. */
+function MepRuns({ level, flow }: { level: number; flow: boolean }) {
+  const dy = SLAB_T + 7
+  const run = (gx: number, gy: number): string => {
+    const [x, y] = iso(gx, gy, level)
+    return `${x.toFixed(1)},${(y + dy).toFixed(1)}`
+  }
+  const cls = flow ? 'mep-flow' : undefined
+  return (
+    <g>
+      {/* вентиляция — вдоль оси X */}
+      <polyline
+        points={`${run(0.15, 1.15)} ${run(2.85, 1.15)}`}
+        stroke="#5AC8FA"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        fill="none"
+        className={cls}
+      />
+      {/* водоснабжение — вдоль оси Y */}
+      <polyline
+        points={`${run(2.05, 0.15)} ${run(2.05, 2.85)}`}
+        stroke="#2997FF"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        fill="none"
+        className={cls}
+      />
+      {/* электрика — вдоль оси X у фасада */}
+      <polyline
+        points={`${run(0.3, 2.55)} ${run(2.7, 2.55)}`}
+        stroke="#BF5AF2"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        fill="none"
+        className={cls}
+      />
+      {/* узловые коробки */}
+      {[
+        run(2.05, 1.15),
+        run(2.05, 2.55),
+        run(1.15, 1.15),
+      ].map((p, i) => {
+        const [x, y] = p.split(',').map(Number)
+        return <rect key={i} x={x - 2.6} y={y - 2.6} width="5.2" height="5.2" rx="1.4" fill="#0B1524" stroke="#5AC8FA" strokeWidth="1.1" />
+      })}
+    </g>
+  )
+}
+
+/** Вертикальные стояки инженерных систем на всю высоту здания. */
+function MepRisers({ flow }: { flow: boolean }) {
+  const cls = flow ? 'mep-flow' : undefined
+  const riser = (gx: number, gy: number, color: string, w: number) => {
+    const [x, yTop] = iso(gx, gy, 3)
+    const [, yBot] = iso(gx, gy, 0)
+    return (
+      <line
+        x1={x}
+        y1={yTop}
+        x2={x}
+        y2={yBot}
+        stroke={color}
+        strokeWidth={w}
+        strokeLinecap="round"
+        strokeOpacity="0.9"
+        className={cls}
+      />
+    )
+  }
+  return (
+    <g>
+      {riser(0.5, 0.5, '#BF5AF2', 2.6)}
+      {riser(2.65, 2.65, '#5AC8FA', 3)}
+      {riser(2.65, 0.35, '#2997FF', 2.2)}
+    </g>
+  )
+}
 
 export function HeroInteractive() {
   const { hero } = useContent()
@@ -109,8 +302,8 @@ export function HeroInteractive() {
               <div className="lg:col-span-7">
                 <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-transparent p-4 sm:p-6">
                   <svg
-                    viewBox="0 0 520 290"
-                    className="mx-auto h-60 w-full sm:h-72"
+                    viewBox="0 0 560 360"
+                    className="mx-auto h-64 w-full sm:h-80"
                     fill="none"
                     role="img"
                     aria-label={`Интерактивная 3D-схема объекта: ${activeStage.label}`}
@@ -130,143 +323,118 @@ export function HeroInteractive() {
                       </linearGradient>
                     </defs>
 
-                    {/* Base grid plane */}
+                    {/* Плоскость-основание с разбивочной сеткой осей */}
                     <polygon
-                      points="260,268 58,195 260,122 462,195"
+                      points={pts([iso(-0.6, -0.6, -0.4), iso(3.6, -0.6, -0.4), iso(3.6, 3.6, -0.4), iso(-0.6, 3.6, -0.4)])}
                       fill="rgba(255,255,255,0.025)"
                       stroke="rgba(255,255,255,0.12)"
                       strokeWidth="1"
                     />
-                    <line
-                      x1="159"
-                      y1="231"
-                      x2="361"
-                      y2="158"
-                      stroke="rgba(255,255,255,0.05)"
-                      strokeWidth="1"
-                    />
-                    <line
-                      x1="159"
-                      y1="158"
-                      x2="361"
-                      y2="231"
-                      stroke="rgba(255,255,255,0.05)"
-                      strokeWidth="1"
-                    />
+                    {[0, 1, 2, 3].map((g) => {
+                      const [ax, ay] = iso(g, -0.6, -0.4)
+                      const [bx, by] = iso(g, 3.6, -0.4)
+                      const [cx, cy] = iso(-0.6, g, -0.4)
+                      const [dx, dy2] = iso(3.6, g, -0.4)
+                      return (
+                        <g key={g}>
+                          <line x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                          <line x1={cx} y1={cy} x2={dx} y2={dy2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
+                        </g>
+                      )
+                    })}
 
-                    {/* Structural floors layer */}
+                    {/* Монолитный каркас: плиты + колонны + надстройка */}
                     <g
                       className="transition-opacity duration-500"
-                      style={{ opacity: showStructure ? 1 : 0.16 }}
+                      style={{ opacity: showStructure ? 1 : 0.14 }}
                     >
-                      {/* Floor 1 */}
-                      <polygon
-                        points="260,235 118,184 260,133 402,184"
-                        fill={activeId === 'build' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
-                        stroke={activeId === 'build' ? '#5AC8FA' : 'rgba(255,255,255,0.28)'}
-                        strokeWidth="1.4"
-                        className="transition-all duration-500"
+                      <Slab
+                        level={0}
+                        topFill={activeId === 'build' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
+                        topStroke={activeId === 'build' ? '#5AC8FA' : 'rgba(255,255,255,0.26)'}
                       />
-                      {/* Floor 2 */}
-                      <polygon
-                        points="260,188 118,137 260,86 402,137"
-                        fill={activeId === 'design' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
-                        stroke={activeId === 'design' ? '#2997FF' : 'rgba(255,255,255,0.3)'}
-                        strokeWidth="1.4"
-                        className="transition-all duration-500"
+                      <Columns level={0} />
+                      <Slab
+                        level={1}
+                        topFill={activeId === 'build' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
+                        topStroke={activeId === 'build' ? '#5AC8FA' : 'rgba(255,255,255,0.28)'}
                       />
-                      {/* Floor 3 / Roof */}
-                      <polygon
-                        points="260,141 118,90 260,39 402,90"
-                        fill={activeId === 'operate' ? 'url(#planeGreen)' : 'url(#planeGlass)'}
-                        stroke={activeId === 'operate' ? '#30D158' : 'rgba(255,255,255,0.35)'}
-                        strokeWidth="1.4"
-                        className="transition-all duration-500"
+                      <Columns level={1} />
+                      <Slab
+                        level={2}
+                        topFill={activeId === 'design' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
+                        topStroke={activeId === 'design' ? '#2997FF' : 'rgba(255,255,255,0.3)'}
                       />
+                      {/* верхний этаж при «Стройплощадке» — в работе, показан пунктиром */}
+                      <Columns level={2} dashed={activeId === 'build'} />
+                      <Slab
+                        level={3}
+                        topFill={activeId === 'operate' ? 'url(#planeGreen)' : activeId === 'build' ? 'rgba(255,159,10,0.10)' : 'url(#planeGlass)'}
+                        topStroke={activeId === 'operate' ? '#30D158' : activeId === 'build' ? '#FF9F0A' : 'rgba(255,255,255,0.35)'}
+                        dashed={activeId === 'build'}
+                      />
+                      <Penthouse />
 
-                      {/* Glass facade vertical columns */}
-                      <line x1="118" y1="90" x2="118" y2="184" stroke="rgba(255,255,255,0.28)" strokeWidth="1.2" />
-                      <line x1="402" y1="90" x2="402" y2="184" stroke="rgba(255,255,255,0.28)" strokeWidth="1.2" />
-                      <line x1="260" y1="141" x2="260" y2="235" stroke="rgba(255,255,255,0.42)" strokeWidth="1.4" />
-                      <line
-                        x1="260"
-                        y1="39"
-                        x2="260"
-                        y2="133"
-                        stroke="rgba(255,255,255,0.14)"
-                        strokeWidth="1"
-                        strokeDasharray="4 4"
-                      />
+                      {/* Отметки этажей */}
+                      {[0, 1, 2, 3].map((lv) => {
+                        const [x, y] = iso(GRID, 0, lv)
+                        return (
+                          <text
+                            key={lv}
+                            x={x + 14}
+                            y={y + 4}
+                            fontSize="9.5"
+                            fill="rgba(255,255,255,0.42)"
+                            fontFamily="ui-monospace, monospace"
+                          >
+                            {`+${(lv * 3.6).toFixed(3)}`}
+                          </text>
+                        )
+                      })}
                     </g>
 
-                    {/* Engineering networks layer */}
+                    {/* Инженерные сети: подпотолочные трассы + стояки */}
                     <g
                       className="transition-opacity duration-500"
                       style={{ opacity: showEngineering ? 1 : 0 }}
                     >
-                      <path
-                        d="M168 119 L260 86 L352 119"
-                        stroke="#2997FF"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeDasharray={activeId === 'design' ? '6 4' : undefined}
-                      />
-                      <path
-                        d="M168 166 L260 133 L352 166"
-                        stroke="#5AC8FA"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                      />
-                      <line
-                        x1="260"
-                        y1="86"
-                        x2="260"
-                        y2="180"
-                        stroke="#2997FF"
-                        strokeWidth="1.8"
-                        strokeOpacity="0.8"
-                      />
+                      <MepRuns level={1} flow={activeId === 'design'} />
+                      <MepRuns level={2} flow={activeId === 'design'} />
+                      <MepRuns level={3} flow={activeId === 'design'} />
+                      <MepRisers flow={activeId === 'design'} />
                     </g>
 
-                    {/* Telemetry & Control Nodes layer */}
+                    {/* Датчики мониторинга */}
                     <g
                       className="transition-opacity duration-500"
                       style={{ opacity: showTelemetry ? 1 : 0 }}
                     >
-                      {/* Node 1 */}
-                      <circle
-                        cx="260"
-                        cy="86"
-                        r="13"
-                        fill={activeId === 'operate' ? '#30D158' : '#2997FF'}
-                        className="animate-soft-pulse"
-                      />
-                      <circle
-                        cx="260"
-                        cy="86"
-                        r="4.5"
-                        fill="#FFFFFF"
-                      />
-
-                      {/* Node 2 */}
-                      <circle
-                        cx="188"
-                        cy="158"
-                        r="11"
-                        fill={activeId === 'build' ? '#FF9F0A' : '#5AC8FA'}
-                        className="animate-soft-pulse"
-                      />
-                      <circle cx="188" cy="158" r="4" fill="#FFFFFF" />
-
-                      {/* Node 3 */}
-                      <circle
-                        cx="332"
-                        cy="158"
-                        r="11"
-                        fill="#30D158"
-                        className="animate-soft-pulse"
-                      />
-                      <circle cx="332" cy="158" r="4" fill="#FFFFFF" />
+                      {(
+                        [
+                          [0, 1, 0.55, '#30D158'],
+                          [1, 0, 1.5, '#2997FF'],
+                          [2, 0, 2.55, '#30D158'],
+                          [3, 1, 1.5, '#FF9F0A'],
+                          [3, 3, 0.6, '#5AC8FA'],
+                          [2, 3, 2.55, '#30D158'],
+                          [0, 0, 2.5, '#30D158'],
+                        ] as [number, number, number, string][]
+                      ).map(([gx, gy, lv, color], i) => {
+                        const [cx, cy] = iso(gx, gy, lv)
+                        const fill = activeId === 'operate' ? '#30D158' : activeId === 'build' && i === 3 ? '#FF9F0A' : color
+                        return (
+                          <g key={i}>
+                            <circle
+                              cx={cx}
+                              cy={cy}
+                              r={activeId === 'operate' ? 12.5 : 10.5}
+                              fill={fill}
+                              className="animate-soft-pulse"
+                            />
+                            <circle cx={cx} cy={cy} r="3.8" fill="#FFFFFF" />
+                          </g>
+                        )
+                      })}
                     </g>
                   </svg>
 

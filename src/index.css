@@ -375,7 +375,7 @@
 
 .reveal-block.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
 }
 
 @keyframes fadeIn {
@@ -424,6 +424,17 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: softPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.mep-flow {
+  stroke-dasharray: 7 5;
+  animation: dashFlow 1.4s linear infinite;
 }
 
 /* Pronounced tactile 3D perspective, Z-depth & liquid-glass specular sheen */

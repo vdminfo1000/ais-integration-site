@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   BarChart3,
   Box,
@@ -53,7 +54,12 @@ export function ServicesSection({
       if (event.key === 'Escape') setSelectedService(null)
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = prevOverflow
+    }
   }, [selectedService])
 
   return (
@@ -160,18 +166,20 @@ export function ServicesSection({
       </div>
 
       {/* Apple-style centered frosted detail sheet modal */}
-      {selectedService && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md sm:p-6"
-          onClick={() => setSelectedService(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="service-sheet-title"
-        >
+      {selectedService &&
+        createPortal(
           <div
-            className="gloss-card animate-modal-sheet max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[32px] p-6 text-[#1D1D1F] shadow-2xl sm:p-10"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-md"
+            onClick={() => setSelectedService(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="service-sheet-title"
           >
+            <div className="flex min-h-full items-center justify-center p-4 sm:p-6">
+              <div
+                className="gloss-card animate-modal-sheet my-auto w-full max-w-2xl rounded-[32px] p-6 text-[#1D1D1F] shadow-2xl sm:p-10"
+                onClick={(e) => e.stopPropagation()}
+              >
             <div className="flex items-start justify-between gap-4">
               <span className="inline-flex rounded-full bg-[#F5F5F7] px-3.5 py-1 text-xs font-semibold text-[#0071E3]">
                 {selectedService.categoryLabel}
@@ -273,9 +281,11 @@ export function ServicesSection({
                 {services.labels.close}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   )
 }

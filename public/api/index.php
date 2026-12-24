@@ -171,7 +171,7 @@ switch ($action) {
 
     case 'content':
         if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
-        header('Cache-Control: public, max-age=15');
+        header('Cache-Control: no-store');
         $raw = is_file($CONTENT_FILE) ? file_get_contents($CONTENT_FILE) : '{}';
         echo $raw === false || $raw === '' ? '{}' : $raw;
         exit;
