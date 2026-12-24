@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Menu, Phone, X } from 'lucide-react'
+import { Cloud, Menu, Phone, X } from 'lucide-react'
 import { useContent } from '../data/ContentContext'
 
 export function Navbar() {
@@ -35,7 +35,15 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="hidden md:block">
+        <div className="hidden items-center gap-2 md:flex">
+          <a
+            href="/cloud/"
+            title="Рабочее пространство"
+            aria-label="Вход в рабочее пространство"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:bg-[#0071E3]/10 hover:text-[#0071E3]"
+          >
+            <Cloud className="h-[18px] w-[18px]" />
+          </a>
           <a
             href={`tel:${contact.phoneHref}`}
             className="gloss-pill-surface inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:text-[#0071E3]"
@@ -69,6 +77,14 @@ export function Navbar() {
                 {link.label}
               </a>
             ))}
+            <a
+              href="/cloud/"
+              onClick={() => setMobileOpen(false)}
+              className="mt-2 inline-flex items-center justify-center gap-2 rounded-full border border-black/10 px-4 py-2.5 text-sm font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7]"
+            >
+              <Cloud className="h-4 w-4 text-[#0071E3]" />
+              <span>Рабочее пространство</span>
+            </a>
             <a
               href={`tel:${contact.phoneHref}`}
               onClick={() => setMobileOpen(false)}

@@ -1,0 +1,496 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  BarChart3,
+  Briefcase,
+  Cloud,
+  FileText,
+  FolderOpen,
+  KeyRound,
+  LogOut,
+} from 'lucide-react'
+import {
+  cloudChangePassword,
+  cloudLogin,
+  cloudLogout,
+  cloudMe,
+  type CloudUser,
+} from './api'
+
+const inputCls =
+  'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
+
+const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
+  { id: 'projects', title: 'Проекты', icon: Briefcase },
+  { id: 'files', title: 'Файлы', icon: FolderOpen },
+  { id: 'documents', title: 'Документы', icon: FileText },
+  { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
+]
+
+type Page = { kind: 'area'; id: string } | { kind: 'password' }
+
+function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
+  const [login, setLogin] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      onLogin(await cloudLogin(login.trim(), password))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка входа')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F7] px-4">
+      <form
+        onSubmit={submit}
+        className="w-full max-w-sm rounded-3xl border border-black/10 bg-white p-8 shadow-sm"
+      >
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0071E3]/10">
+          <Cloud className="h-7 w-7 text-[#0071E3]" />
+        </div>
+        <h1 className="mt-4 text-center text-lg font-semibold">Рабочее пространство</h1>
+        <p className="mt-1 text-center text-xs text-[#86868B]">АИС ИНТЕГРАЦИЯ · Облако</p>
+        <label className="mt-6 block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Логин</span>
+          <input
+            className={inputCls}
+            value={login}
+            onChange={(e) => setLogin(e.target.value)}
+            autoComplete="username"
+            required
+          />
+        </label>
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Пароль</span>
+          <input
+            type="password"
+            className={inputCls}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        {error && (
+          <div className="mt-4 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">
+            {error}
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={busy}
+          className="gloss-btn-primary mt-6 w-full rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-50"
+        >
+          {busy ? 'Вход…' : 'Войти'}
+        </button>
+        <a
+          href="/"
+          className="mt-4 block text-center text-xs text-[#86868B] transition-colors hover:text-[#1D1D1F]"
+        >
+          ← На главную
+        </a>
+      </form>
+    </div>
+  )
+}
+
+const DEMO_PROJECTS = [
+  { name: 'БЦ «Меридиан», 12 этажей', stage: 'Строительство', progress: 68, status: 'В срок' },
+  { name: 'ЖК «Северный парк», корп. 3', stage: 'Проектирование', progress: 34, status: 'В срок' },
+  { name: 'Логистический центр «Восток»', stage: 'Эксплуатация', progress: 100, status: 'Сдан' },
+  { name: 'Реконструкция ТРЦ «Галерея»', stage: 'Строительство', progress: 45, status: 'Риск срыва' },
+]
+
+const DEMO_FILES = [
+  { name: 'AR_Меридиан_раздел-АР_v12.ifc', size: '184 МБ', date: '22.12.2026', author: 'Петров А.' },
+  { name: 'VK_Меридиан_v8.ifc', size: '96 МБ', date: '21.12.2026', author: 'Сидорова Е.' },
+  { name: 'Сводная модель_корп3.rvt', size: '412 МБ', date: '20.12.2026', author: 'Ким Д.' },
+  { name: 'Отчёт_коллизии_дек.pdf', size: '3,2 МБ', date: '19.12.2026', author: 'Система' },
+  { name: 'График_4D_январь.nwd', size: '67 МБ', date: '18.12.2026', author: 'Петров А.' },
+]
+
+const DEMO_DOCS = [
+  { name: 'Договор подряда № 41-26', type: 'Договор', status: 'Подписан', date: '01.12.2026' },
+  { name: 'Акт скрытых работ № 118', type: 'Акт', status: 'На согласовании', date: '20.12.2026' },
+  { name: 'Исполнительная схема ВК эт.4', type: 'ИД', status: 'Подписан', date: '17.12.2026' },
+  { name: 'Регламент BIM-проектирования v3', type: 'Регламент', status: 'Действует', date: '05.11.2026' },
+  { name: 'Предписание технадзора № 12', type: 'Предписание', status: 'Закрыто', date: '14.12.2026' },
+]
+
+const DEMO_STATS = [
+  { label: 'Активных проектов', value: '4', trend: '+1 за квартал' },
+  { label: 'Открытых замечаний', value: '23', trend: '−12 за неделю' },
+  { label: 'Коллизий в моделях', value: '7', trend: '−38% к ноябрю' },
+  { label: 'Отклонение от графика', value: '2,4%', trend: 'в пределах нормы' },
+]
+
+function AreaPanel({ id }: { id: string }) {
+  if (id === 'projects') {
+    return (
+      <div>
+        <h2 className="mb-6 text-xl font-semibold tracking-tight">Проекты</h2>
+        <div className="grid gap-4 lg:grid-cols-2">
+          {DEMO_PROJECTS.map((p) => (
+            <div key={p.name} className="rounded-2xl border border-black/10 bg-white p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-semibold">{p.name}</div>
+                  <div className="mt-0.5 text-xs text-[#86868B]">{p.stage}</div>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                    p.status === 'Сдан'
+                      ? 'bg-green-50 text-green-700'
+                      : p.status === 'Риск срыва'
+                        ? 'bg-orange-50 text-orange-600'
+                        : 'bg-blue-50 text-[#0071E3]'
+                  }`}
+                >
+                  {p.status}
+                </span>
+              </div>
+              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/5">
+                <div
+                  className="h-full rounded-full bg-[#0071E3] transition-all"
+                  style={{ width: `${p.progress}%` }}
+                />
+              </div>
+              <div className="mt-1.5 text-right text-xs text-[#86868B]">{p.progress}%</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  if (id === 'files') {
+    return (
+      <div>
+        <h2 className="mb-6 text-xl font-semibold tracking-tight">Файлы моделей</h2>
+        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
+                <th className="px-4 py-3 font-medium">Файл</th>
+                <th className="px-4 py-3 font-medium">Размер</th>
+                <th className="hidden px-4 py-3 font-medium sm:table-cell">Автор</th>
+                <th className="px-4 py-3 font-medium">Дата</th>
+              </tr>
+            </thead>
+            <tbody>
+              {DEMO_FILES.map((f) => (
+                <tr key={f.name} className="border-b border-black/5 last:border-0">
+                  <td className="px-4 py-3 font-medium text-[#0071E3]">{f.name}</td>
+                  <td className="px-4 py-3 text-[#6E6E73]">{f.size}</td>
+                  <td className="hidden px-4 py-3 text-[#6E6E73] sm:table-cell">{f.author}</td>
+                  <td className="px-4 py-3 text-[#6E6E73]">{f.date}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  if (id === 'documents') {
+    return (
+      <div>
+        <h2 className="mb-6 text-xl font-semibold tracking-tight">Документы</h2>
+        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
+                <th className="px-4 py-3 font-medium">Документ</th>
+                <th className="px-4 py-3 font-medium">Тип</th>
+                <th className="px-4 py-3 font-medium">Статус</th>
+                <th className="px-4 py-3 font-medium">Дата</th>
+              </tr>
+            </thead>
+            <tbody>
+              {DEMO_DOCS.map((d) => (
+                <tr key={d.name} className="border-b border-black/5 last:border-0">
+                  <td className="px-4 py-3 font-medium">{d.name}</td>
+                  <td className="px-4 py-3 text-[#6E6E73]">{d.type}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                        d.status === 'Подписан' || d.status === 'Действует' || d.status === 'Закрыто'
+                          ? 'bg-green-50 text-green-700'
+                          : 'bg-amber-50 text-amber-600'
+                      }`}
+                    >
+                      {d.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-[#6E6E73]">{d.date}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <h2 className="mb-6 text-xl font-semibold tracking-tight">Аналитика</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {DEMO_STATS.map((s) => (
+          <div key={s.label} className="rounded-2xl border border-black/10 bg-white p-5">
+            <div className="text-xs font-medium text-[#86868B]">{s.label}</div>
+            <div className="mt-2 text-3xl font-semibold tracking-tight">{s.value}</div>
+            <div className="mt-1 text-xs text-[#0071E3]">{s.trend}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function PasswordPanel() {
+  const [current, setCurrent] = useState('')
+  const [next, setNext] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const submit = async () => {
+    if (next !== confirm) {
+      setMsg({ ok: false, text: 'Новые пароли не совпадают' })
+      return
+    }
+    try {
+      await cloudChangePassword(current, next)
+      setMsg({ ok: true, text: 'Пароль изменён' })
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : 'Ошибка' })
+    }
+  }
+
+  return (
+    <div className="max-w-md">
+      <h2 className="mb-6 text-xl font-semibold tracking-tight">Сменить пароль</h2>
+      {msg && (
+        <div
+          className={`mb-5 rounded-xl px-4 py-3 text-sm ${
+            msg.ok ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-600'
+          }`}
+        >
+          {msg.text}
+        </div>
+      )}
+      <div className="space-y-4 rounded-2xl border border-black/10 bg-white p-6">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Текущий пароль</span>
+          <input
+            type="password"
+            className={inputCls}
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            autoComplete="current-password"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">
+            Новый пароль (мин. 8 символов)
+          </span>
+          <input
+            type="password"
+            className={inputCls}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            autoComplete="new-password"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">
+            Повторите новый пароль
+          </span>
+          <input
+            type="password"
+            className={inputCls}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={submit}
+          className="gloss-btn-primary rounded-xl px-6 py-2.5 text-sm font-medium"
+        >
+          Сменить пароль
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function CloudApp() {
+  const [user, setUser] = useState<CloudUser | null>(null)
+  const [page, setPage] = useState<Page | null>(null)
+  const [booting, setBooting] = useState(true)
+  const [mobileNav, setMobileNav] = useState(false)
+
+  useEffect(() => {
+    cloudMe()
+      .then(setUser)
+      .catch(() => {})
+      .finally(() => setBooting(false))
+  }, [])
+
+  const allowedAreas = useMemo(
+    () => AREAS.filter((a) => user?.areas.includes(a.id)),
+    [user],
+  )
+
+  const currentPage: Page | null =
+    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'password' })
+
+  if (booting) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-[#6E6E73]">
+        Загрузка…
+      </div>
+    )
+  }
+
+  if (!user) return <LoginForm onLogin={setUser} />
+
+  const navBtn = (active: boolean) =>
+    `flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
+      active ? 'bg-[#0071E3] text-white' : 'text-[#1D1D1F] hover:bg-black/5'
+    }`
+
+  const nav = (
+    <>
+      <div className="px-1.5 pb-1 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
+        Рабочее пространство
+      </div>
+      {allowedAreas.length === 0 && (
+        <div className="rounded-xl bg-amber-50 px-3.5 py-3 text-xs text-amber-700">
+          Нет доступных разделов — обратитесь к администратору
+        </div>
+      )}
+      {allowedAreas.map((a) => {
+        const Icon = a.icon
+        return (
+          <button
+            key={a.id}
+            type="button"
+            className={navBtn(currentPage?.kind === 'area' && currentPage.id === a.id)}
+            onClick={() => {
+              setPage({ kind: 'area', id: a.id })
+              setMobileNav(false)
+            }}
+          >
+            <Icon className="h-4 w-4" />
+            {a.title}
+          </button>
+        )
+      })}
+      <div className="px-1.5 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
+        Аккаунт
+      </div>
+      <button
+        type="button"
+        className={navBtn(currentPage?.kind === 'password')}
+        onClick={() => {
+          setPage({ kind: 'password' })
+          setMobileNav(false)
+        }}
+      >
+        <KeyRound className="h-4 w-4" />
+        Сменить пароль
+      </button>
+    </>
+  )
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-black/10 bg-white md:flex">
+        <div className="flex items-center gap-2.5 border-b border-black/10 px-5 py-4">
+          <img src="/logo.png" alt="" className="h-7 w-auto" />
+          <div>
+            <div className="text-sm font-semibold">Облако</div>
+            <div className="text-xs text-[#86868B]">{user.name}</div>
+          </div>
+        </div>
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">{nav}</nav>
+        <div className="border-t border-black/10 p-3">
+          <a
+            href="/"
+            className="mb-2 block rounded-xl px-3.5 py-2 text-sm text-[#6E6E73] transition-colors hover:bg-black/5"
+          >
+            На сайт ↗
+          </a>
+          <button
+            type="button"
+            onClick={async () => {
+              await cloudLogout().catch(() => {})
+              setUser(null)
+              setPage(null)
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left text-sm text-red-600 transition-colors hover:bg-red-50"
+          >
+            <LogOut className="h-4 w-4" />
+            Выйти
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* мобильная шапка */}
+        <div className="flex items-center justify-between border-b border-black/10 bg-white px-4 py-3 md:hidden">
+          <div className="flex items-center gap-2">
+            <img src="/logo.png" alt="" className="h-6 w-auto" />
+            <span className="text-sm font-semibold">{user.name}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileNav((v) => !v)}
+              className="rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium"
+            >
+              Меню
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await cloudLogout().catch(() => {})
+                setUser(null)
+                setPage(null)
+              }}
+              className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600"
+            >
+              Выйти
+            </button>
+          </div>
+        </div>
+        {mobileNav && (
+          <nav className="space-y-1 border-b border-black/10 bg-white p-3 md:hidden">{nav}</nav>
+        )}
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-10">
+          {currentPage?.kind === 'area' ? (
+            <AreaPanel id={currentPage.id} />
+          ) : (
+            <PasswordPanel />
+          )}
+        </main>
+      </div>
+    </div>
+  )
+}

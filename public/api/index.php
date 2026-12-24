@@ -18,6 +18,7 @@ $DOCROOT = dirname(__DIR__);                          // .../www/aisinfo.ru
 $DATA_DIR = dirname($DOCROOT, 2) . '/aisinfo-cms';    // .../data/aisinfo-cms (вне веб-корня)
 $CONTENT_FILE = $DATA_DIR . '/content.json';
 $USERS_FILE   = $DATA_DIR . '/users.json';
+$CLOUD_USERS_FILE = $DATA_DIR . '/cloud_users.json';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
 
@@ -25,6 +26,8 @@ const ALLOWED_SECTIONS = [
     'meta', 'nav', 'hero', 'about', 'services',
     'selector', 'process', 'cases', 'contact', 'footer',
 ];
+/* Разделы облачного рабочего пространства */
+const CLOUD_AREAS = ['projects', 'files', 'documents', 'analytics'];
 const MAX_BODY = 524288;      // 512 КБ
 const LOGIN_MAX_ATTEMPTS = 8;
 const LOGIN_LOCK_SECONDS = 900;
@@ -161,11 +164,32 @@ function public_user(array $u, array $usersFile): array {
     ];
 }
 
+/* ---------------- cloud workspace ---------------- */
+
+function current_cloud_user(array $cloudFile): ?array {
+    $id = $_SESSION['cloud_uid'] ?? null;
+    if (!$id) return null;
+    foreach ($cloudFile['users'] as $u) {
+        if ($u['id'] === $id) return $u;
+    }
+    return null;
+}
+
+function public_cloud_user(array $u): array {
+    return [
+        'id' => $u['id'],
+        'login' => $u['login'],
+        'name' => $u['name'] ?? $u['login'],
+        'areas' => array_values(array_intersect($u['areas'] ?? [], CLOUD_AREAS)),
+    ];
+}
+
 /* ---------------- routing ---------------- */
 
 $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $usersFile = read_json($USERS_FILE, ['users' => []]);
+$cloudFile = read_json($CLOUD_USERS_FILE, ['users' => []]);
 
 switch ($action) {
 
@@ -385,6 +409,171 @@ switch ($action) {
             }
         }
         if (!write_json($USERS_FILE, $usersFile)) {
+            respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        respond(200, ['ok' => true]);
+
+    case 'cloud_login':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $in = body_json();
+        $login = trim((string)($in['login'] ?? ''));
+        $password = (string)($in['password'] ?? '');
+
+        $attempts = read_json($ATTEMPTS_FILE, []);
+        $key = 'c|' . $login . '|' . ($_SERVER['REMOTE_ADDR'] ?? '?');
+        $rec = $attempts[$key] ?? ['count' => 0, 'first' => 0, 'locked' => 0];
+        if (($rec['locked'] ?? 0) > time()) {
+            respond(429, ['error' => 'Слишком много попыток. Попробуйте позже.']);
+        }
+
+        $found = null;
+        foreach ($cloudFile['users'] as $u) {
+            if (hash_equals((string)$u['login'], $login)) { $found = $u; break; }
+        }
+        if (!$found || !password_verify($password, (string)$found['hash'])) {
+            $rec['count'] = ($rec['count'] ?? 0) + 1;
+            $rec['first'] = $rec['first'] ?: time();
+            if ($rec['count'] >= LOGIN_MAX_ATTEMPTS) {
+                $rec['locked'] = time() + LOGIN_LOCK_SECONDS;
+                $rec['count'] = 0;
+            }
+            $attempts[$key] = $rec;
+            write_json($ATTEMPTS_FILE, $attempts);
+            respond(401, ['error' => 'Неверный логин или пароль']);
+        }
+
+        unset($attempts[$key]);
+        write_json($ATTEMPTS_FILE, $attempts);
+
+        session_regenerate_id(true);
+        $_SESSION['cloud_uid'] = $found['id'];
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+        respond(200, [
+            'user' => public_cloud_user($found),
+            'csrf' => $_SESSION['csrf'],
+        ]);
+
+    case 'cloud_logout':
+        unset($_SESSION['cloud_uid']);
+        respond(200, ['ok' => true]);
+
+    case 'cloud_me':
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        respond(200, ['user' => public_cloud_user($cu), 'csrf' => $_SESSION['csrf']]);
+
+    case 'cloud_password':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $current = (string)($in['current'] ?? '');
+        $new = (string)($in['new'] ?? '');
+        if (!password_verify($current, (string)$cu['hash'])) {
+            respond(403, ['error' => 'Текущий пароль неверен']);
+        }
+        if (strlen($new) < 8) {
+            respond(400, ['error' => 'Новый пароль минимум 8 символов']);
+        }
+        foreach ($cloudFile['users'] as $i => $u) {
+            if ($u['id'] === $cu['id']) {
+                $cloudFile['users'][$i]['hash'] = password_hash($new, PASSWORD_DEFAULT);
+            }
+        }
+        if (!write_json($CLOUD_USERS_FILE, $cloudFile)) {
+            respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        respond(200, ['ok' => true]);
+
+    case 'cloud_users':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $user = current_user($usersFile);
+        if (!$user) respond(401, ['error' => 'Не авторизован']);
+        require_admin($user);
+        respond(200, [
+            'users' => array_map('public_cloud_user', $cloudFile['users']),
+            'allAreas' => CLOUD_AREAS,
+        ]);
+
+    case 'cloud_save_user':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $user = current_user($usersFile);
+        if (!$user) respond(401, ['error' => 'Не авторизован']);
+        require_admin($user);
+        check_csrf();
+        $in = body_json();
+
+        $id = (string)($in['id'] ?? '');
+        $login = trim((string)($in['login'] ?? ''));
+        $password = (string)($in['password'] ?? '');
+        $name = trim((string)($in['name'] ?? ''));
+        $areas = array_values(array_intersect(
+            is_array($in['areas'] ?? null) ? $in['areas'] : [],
+            CLOUD_AREAS
+        ));
+
+        if (!valid_login($login)) {
+            respond(400, ['error' => 'Логин: 3–32 символа, латиница, цифры, _ . -']);
+        }
+
+        $users = &$cloudFile['users'];
+
+        if ($id === '') {
+            foreach ($users as $u) {
+                if (mb_strtolower((string)$u['login']) === mb_strtolower($login)) {
+                    respond(409, ['error' => 'Пользователь с таким логином уже есть']);
+                }
+            }
+            if (strlen($password) < 8) {
+                respond(400, ['error' => 'Пароль минимум 8 символов']);
+            }
+            $users[] = [
+                'id' => bin2hex(random_bytes(8)),
+                'login' => $login,
+                'name' => $name !== '' ? $name : $login,
+                'hash' => password_hash($password, PASSWORD_DEFAULT),
+                'areas' => $areas,
+                'created' => time(),
+            ];
+        } else {
+            $idx = null;
+            foreach ($users as $i => $u) {
+                if ($u['id'] === $id) { $idx = $i; break; }
+            }
+            if ($idx === null) respond(404, ['error' => 'Пользователь не найден']);
+            foreach ($users as $u) {
+                if ($u['id'] !== $id && mb_strtolower((string)$u['login']) === mb_strtolower($login)) {
+                    respond(409, ['error' => 'Логин занят другим пользователем']);
+                }
+            }
+            $users[$idx]['login'] = $login;
+            $users[$idx]['name'] = $name !== '' ? $name : $login;
+            $users[$idx]['areas'] = $areas;
+            if ($password !== '') {
+                if (strlen($password) < 8) {
+                    respond(400, ['error' => 'Пароль минимум 8 символов']);
+                }
+                $users[$idx]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+            }
+        }
+        if (!write_json($CLOUD_USERS_FILE, $cloudFile)) {
+            respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        respond(200, ['ok' => true]);
+
+    case 'cloud_delete_user':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $user = current_user($usersFile);
+        if (!$user) respond(401, ['error' => 'Не авторизован']);
+        require_admin($user);
+        check_csrf();
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $cloudFile['users'] = array_values(array_filter(
+            $cloudFile['users'], fn($u) => $u['id'] !== $id
+        ));
+        if (!write_json($CLOUD_USERS_FILE, $cloudFile)) {
             respond(500, ['error' => 'Не удалось сохранить']);
         }
         respond(200, ['ok' => true]);

@@ -11,11 +11,16 @@ import {
 } from './api'
 import { SectionEditor, type Json } from './SectionEditor'
 import { UsersPanel } from './UsersPanel'
+import { CloudPanel } from './CloudPanel'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
 
-type Page = { kind: 'section'; id: SiteSection } | { kind: 'users' } | { kind: 'password' }
+type Page =
+  | { kind: 'section'; id: SiteSection }
+  | { kind: 'users' }
+  | { kind: 'cloud' }
+  | { kind: 'password' }
 
 function LoginForm({ onLogin }: { onLogin: (u: AdminUser) => void }) {
   const [login, setLogin] = useState('')
@@ -250,6 +255,15 @@ export function AdminApp() {
               Пользователи
             </button>
           )}
+          {user.role === 'admin' && (
+            <button
+              type="button"
+              className={navBtn(currentPage.kind === 'cloud')}
+              onClick={() => setPage({ kind: 'cloud' })}
+            >
+              Облако
+            </button>
+          )}
           <button
             type="button"
             className={navBtn(currentPage.kind === 'password')}
@@ -297,6 +311,8 @@ export function AdminApp() {
           />
         ) : currentPage.kind === 'users' ? (
           <UsersPanel currentUser={user} />
+        ) : currentPage.kind === 'cloud' ? (
+          <CloudPanel />
         ) : (
           <PasswordPanel />
         )}
