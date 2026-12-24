@@ -1,0 +1,537 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react'
+import {
+  Mic,
+  MicOff,
+  MonitorUp,
+  Phone,
+  PhoneOff,
+  Video,
+  VideoOff,
+} from 'lucide-react'
+import { cloudSignal, cloudSignals, type CloudUser, type Signal } from './api'
+
+export interface CallHandle {
+  startCall: (mode: 'audio' | 'video', companyId: string, companyName: string) => void
+}
+
+type Phase = 'idle' | 'incoming' | 'active'
+
+interface RemotePeer {
+  userId: string
+  name: string
+  stream: MediaStream | null
+}
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+}
+
+const rand = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
+
+export const CallManager = forwardRef<CallHandle, { user: CloudUser }>(
+  function CallManager({ user }, ref) {
+    const [phase, setPhase] = useState<Phase>('idle')
+    const [mode, setMode] = useState<'audio' | 'video'>('video')
+    const [callId, setCallId] = useState('')
+    const [companyId, setCompanyId] = useState('')
+    const [companyName, setCompanyName] = useState('')
+    const [callerName, setCallerName] = useState('')
+    const [remotes, setRemotes] = useState<RemotePeer[]>([])
+    const [micOn, setMicOn] = useState(true)
+    const [camOn, setCamOn] = useState(true)
+    const [sharing, setSharing] = useState(false)
+    const [error, setError] = useState('')
+
+    const lastSeq = useRef(0)
+    const peers = useRef(new Map<string, { pc: RTCPeerConnection; name: string }>())
+    const localStream = useRef<MediaStream | null>(null)
+    const screenTrack = useRef<MediaStreamTrack | null>(null)
+    const callIdRef = useRef('')
+    const companyIdRef = useRef('')
+    const phaseRef = useRef<Phase>('idle')
+    const localVideoRef = useRef<HTMLVideoElement>(null)
+    const seenCalls = useRef(new Set<string>())
+
+    phaseRef.current = phase
+    callIdRef.current = callId
+    companyIdRef.current = companyId
+
+    /* ---------- WebRTC helpers ---------- */
+
+    const setRemoteStream = useCallback((userId: string, name: string, stream: MediaStream | null) => {
+      setRemotes((prev) => {
+        const i = prev.findIndex((r) => r.userId === userId)
+        if (i >= 0) {
+          const next = [...prev]
+          next[i] = { userId, name, stream }
+          return next
+        }
+        return [...prev, { userId, name, stream }]
+      })
+    }, [])
+
+    const removePeer = useCallback((userId: string) => {
+      const p = peers.current.get(userId)
+      if (p) {
+        p.pc.close()
+        peers.current.delete(userId)
+      }
+      setRemotes((prev) => prev.filter((r) => r.userId !== userId))
+    }, [])
+
+    const createPeer = useCallback(
+      (userId: string, name: string): RTCPeerConnection => {
+        let existing = peers.current.get(userId)
+        if (existing) return existing.pc
+        const pc = new RTCPeerConnection(RTC_CONFIG)
+        peers.current.set(userId, { pc, name })
+        pc.onicecandidate = (e) => {
+          if (e.candidate) {
+            void cloudSignal(
+              companyIdRef.current,
+              'ice',
+              { call_id: callIdRef.current, candidate: e.candidate.toJSON() },
+              userId,
+            ).catch(() => {})
+          }
+        }
+        pc.ontrack = (e) => {
+          setRemoteStream(userId, name, e.streams[0] ?? null)
+        }
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            removePeer(userId)
+          }
+        }
+        if (localStream.current) {
+          for (const t of localStream.current.getTracks()) pc.addTrack(t, localStream.current)
+        }
+        return pc
+      },
+      [removePeer, setRemoteStream],
+    )
+
+    const sendOffer = useCallback(
+      async (userId: string, name: string) => {
+        try {
+          const pc = createPeer(userId, name)
+          const offer = await pc.createOffer()
+          await pc.setLocalDescription(offer)
+          await cloudSignal(
+            companyIdRef.current,
+            'offer',
+            { call_id: callIdRef.current, sdp: offer.sdp },
+            userId,
+          )
+        } catch {
+          /* peer уйдёт по таймауту */
+        }
+      },
+      [createPeer],
+    )
+
+    /* ---------- lifecycle ---------- */
+
+    const endCall = useCallback(
+      async (notify: boolean) => {
+        if (notify && callIdRef.current && companyIdRef.current) {
+          await cloudSignal(companyIdRef.current, 'call-end', {
+            call_id: callIdRef.current,
+          }).catch(() => {})
+        }
+        for (const [uid] of peers.current) removePeer(uid)
+        peers.current.clear()
+        localStream.current?.getTracks().forEach((t) => t.stop())
+        localStream.current = null
+        screenTrack.current?.stop()
+        screenTrack.current = null
+        setRemotes([])
+        setPhase('idle')
+        setCallId('')
+        setSharing(false)
+        setMicOn(true)
+        setCamOn(true)
+      },
+      [removePeer],
+    )
+
+    const acquireMedia = useCallback(async (m: 'audio' | 'video') => {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: m === 'video',
+      })
+      localStream.current = stream
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream
+      }
+      return stream
+    }, [])
+
+    const startCall = useCallback(
+      async (m: 'audio' | 'video', cid: string, cname: string) => {
+        if (phaseRef.current !== 'idle') return
+        setError('')
+        try {
+          await acquireMedia(m)
+        } catch {
+          setError('Нет доступа к микрофону/камере')
+          return
+        }
+        const id = rand()
+        setCallId(id)
+        setCompanyId(cid)
+        setCompanyName(cname)
+        setMode(m)
+        setPhase('active')
+        setRemotes([])
+        await cloudSignal(cid, 'call-start', { call_id: id, mode: m }).catch(() => {})
+      },
+      [acquireMedia],
+    )
+
+    useImperativeHandle(ref, () => ({ startCall }), [startCall])
+
+    const acceptCall = useCallback(
+      async (call_id: string, cid: string, cname: string, m: 'audio' | 'video') => {
+        setError('')
+        try {
+          await acquireMedia(m)
+        } catch {
+          setError('Нет доступа к микрофону/камере')
+          setPhase('idle')
+          return
+        }
+        setCallId(call_id)
+        setCompanyId(cid)
+        setCompanyName(cname)
+        setMode(m)
+        setPhase('active')
+        setRemotes([])
+        /* сообщаем всем участникам — они пришлют offer */
+        await cloudSignal(cid, 'call-join', { call_id }).catch(() => {})
+      },
+      [acquireMedia],
+    )
+
+    /* ---------- signal pump ---------- */
+
+    const handleSignal = useCallback(
+      async (sig: Signal) => {
+        const p = (sig.payload ?? {}) as Record<string, unknown>
+        const cid = String(p.call_id ?? '')
+        if (sig.from === user.id) return
+
+        switch (sig.kind) {
+          case 'call-start': {
+            if (phaseRef.current !== 'idle' || seenCalls.current.has(cid)) return
+            seenCalls.current.add(cid)
+            setCallId(cid)
+            setCompanyId(sig.company_id)
+            setCallerName(sig.from_name)
+            setMode((p.mode as 'audio' | 'video') ?? 'video')
+            const comp = user.companies.find((c) => c.id === sig.company_id)
+            setCompanyName(comp?.name ?? '')
+            setPhase('incoming')
+            break
+          }
+          case 'call-join': {
+            /* я уже в звонке → отправляю offer новому участнику */
+            if (phaseRef.current !== 'active' || cid !== callIdRef.current) return
+            await sendOffer(sig.from, sig.from_name)
+            break
+          }
+          case 'offer': {
+            if (phaseRef.current !== 'active' || cid !== callIdRef.current || sig.to !== user.id)
+              return
+            const pc = createPeer(sig.from, sig.from_name)
+            try {
+              await pc.setRemoteDescription({ type: 'offer', sdp: String(p.sdp ?? '') })
+              const answer = await pc.createAnswer()
+              await pc.setLocalDescription(answer)
+              await cloudSignal(
+                sig.company_id,
+                'answer',
+                { call_id: cid, sdp: answer.sdp },
+                sig.from,
+              )
+            } catch {
+              /* ignore broken offer */
+            }
+            break
+          }
+          case 'answer': {
+            if (cid !== callIdRef.current || sig.to !== user.id) return
+            const pc = peers.current.get(sig.from)?.pc
+            if (pc && pc.signalingState === 'have-local-offer') {
+              await pc
+                .setRemoteDescription({ type: 'answer', sdp: String(p.sdp ?? '') })
+                .catch(() => {})
+            }
+            break
+          }
+          case 'ice': {
+            if (cid !== callIdRef.current || sig.to !== user.id) return
+            const pc = peers.current.get(sig.from)?.pc
+            if (pc && p.candidate) {
+              await pc.addIceCandidate(p.candidate as RTCIceCandidateInit).catch(() => {})
+            }
+            break
+          }
+          case 'call-leave': {
+            if (cid !== callIdRef.current) return
+            removePeer(sig.from)
+            break
+          }
+          case 'call-end': {
+            if (cid !== callIdRef.current) return
+            await endCall(false)
+            break
+          }
+        }
+      },
+      [user, createPeer, sendOffer, removePeer, endCall],
+    )
+
+    useEffect(() => {
+      let stop = false
+      const pump = async () => {
+        try {
+          const r = await cloudSignals(lastSeq.current)
+          for (const s of r.signals) {
+            if (s.seq > lastSeq.current) lastSeq.current = s.seq
+            await handleSignal(s)
+          }
+        } catch {
+          /* сеть/API недоступны — повторим */
+        }
+        if (!stop) setTimeout(pump, 2000)
+      }
+      void pump()
+      return () => {
+        stop = true
+      }
+    }, [handleSignal])
+
+    /* авто-отклонение входящего через 40 сек */
+    useEffect(() => {
+      if (phase !== 'incoming') return
+      const t = setTimeout(() => setPhase('idle'), 40000)
+      return () => clearTimeout(t)
+    }, [phase])
+
+    /* ---------- media controls ---------- */
+
+    const toggleMic = () => {
+      const t = localStream.current?.getAudioTracks()[0]
+      if (t) {
+        t.enabled = !t.enabled
+        setMicOn(t.enabled)
+      }
+    }
+
+    const toggleCam = () => {
+      const t = localStream.current?.getVideoTracks()[0]
+      if (t) {
+        t.enabled = !t.enabled
+        setCamOn(t.enabled)
+      }
+    }
+
+    const toggleShare = async () => {
+      if (sharing) {
+        /* вернуть камеру */
+        const cam = localStream.current?.getVideoTracks()[0]
+        if (cam) {
+          for (const { pc } of peers.current.values()) {
+            const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
+            if (sender) await sender.replaceTrack(cam).catch(() => {})
+          }
+          if (localVideoRef.current) localVideoRef.current.srcObject = localStream.current
+        }
+        screenTrack.current?.stop()
+        screenTrack.current = null
+        setSharing(false)
+        return
+      }
+      try {
+        const disp = await navigator.mediaDevices.getDisplayMedia({ video: true })
+        const track = disp.getVideoTracks()[0]
+        if (!track) return
+        screenTrack.current = track
+        track.onended = () => void toggleShare()
+        for (const { pc } of peers.current.values()) {
+          const sender = pc.getSenders().find((s) => s.track?.kind === 'video')
+          if (sender) await sender.replaceTrack(track).catch(() => {})
+          else pc.addTrack(track, localStream.current ?? disp)
+        }
+        /* показываем экран в локальном превью */
+        const preview = new MediaStream([track])
+        if (localVideoRef.current) localVideoRef.current.srcObject = preview
+        setSharing(true)
+      } catch {
+        /* пользователь отменил выбор экрана */
+      }
+    }
+
+    /* ---------- render ---------- */
+
+    if (phase === 'idle' && !error) return null
+
+    return (
+      <>
+        {error && (
+          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-red-600 px-5 py-3 text-sm text-white shadow-xl">
+            {error}
+            <button className="ml-3 underline" onClick={() => setError('')}>
+              ×
+            </button>
+          </div>
+        )}
+
+        {phase === 'incoming' && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+            <div className="w-full max-w-sm rounded-3xl bg-white p-8 text-center shadow-2xl">
+              <div className="mx-auto flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-[#0071E3]/10">
+                <Phone className="h-7 w-7 text-[#0071E3]" />
+              </div>
+              <h3 className="mt-4 text-lg font-semibold">Входящий звонок</h3>
+              <p className="mt-1 text-sm text-[#6E6E73]">
+                {callerName}
+                {companyName ? ` · ${companyName}` : ''}
+              </p>
+              <p className="mt-0.5 text-xs text-[#86868B]">
+                {mode === 'video' ? 'Видеозвонок' : 'Аудиозвонок'}
+              </p>
+              <div className="mt-6 flex justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setPhase('idle')}
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-red-500 text-white transition-transform hover:scale-105"
+                  aria-label="Отклонить"
+                >
+                  <PhoneOff className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => acceptCall(callId, companyId, companyName, mode)}
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-green-500 text-white transition-transform hover:scale-105"
+                  aria-label="Принять"
+                >
+                  <Phone className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {phase === 'active' && (
+          <div className="fixed inset-0 z-50 flex flex-col bg-[#0B1524]">
+            <div className="flex items-center justify-between px-5 py-3 text-white">
+              <div className="text-sm font-medium">
+                {mode === 'video' ? 'Видеозвонок' : 'Аудиозвонок'}
+                {companyName ? ` · ${companyName}` : ''}
+              </div>
+              <div className="text-xs text-white/50">
+                {remotes.filter((r) => r.stream).length} участн.
+              </div>
+            </div>
+
+            <div className="relative flex-1 overflow-hidden p-4">
+              <div className="grid h-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {remotes.length === 0 && (
+                  <div className="col-span-full flex items-center justify-center text-sm text-white/60">
+                    Ожидание участников…
+                  </div>
+                )}
+                {remotes.map((r) => (
+                  <RemoteVideo key={r.userId} name={r.name} stream={r.stream} />
+                ))}
+              </div>
+              {/* локальное превью */}
+              {mode === 'video' && (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="absolute right-6 bottom-6 h-32 w-44 rounded-xl border border-white/20 object-cover shadow-xl"
+                />
+              )}
+            </div>
+
+            <div className="flex items-center justify-center gap-4 pb-6">
+              <button
+                type="button"
+                onClick={toggleMic}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                  micOn ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-red-500 text-white'
+                }`}
+                aria-label="Микрофон"
+              >
+                {micOn ? <Mic className="h-5 w-5" /> : <MicOff className="h-5 w-5" />}
+              </button>
+              {mode === 'video' && (
+                <button
+                  type="button"
+                  onClick={toggleCam}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                    camOn ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-red-500 text-white'
+                  }`}
+                  aria-label="Камера"
+                >
+                  {camOn ? <Video className="h-5 w-5" /> : <VideoOff className="h-5 w-5" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void toggleShare()}
+                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                  sharing ? 'bg-[#0071E3] text-white' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+                aria-label="Демонстрация экрана"
+              >
+                <MonitorUp className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void endCall(true)}
+                className="flex h-12 w-14 items-center justify-center rounded-full bg-red-500 text-white transition-transform hover:scale-105"
+                aria-label="Завершить"
+              >
+                <PhoneOff className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    )
+  },
+)
+
+function RemoteVideo({ name, stream }: { name: string; stream: MediaStream | null }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (ref.current && stream) ref.current.srcObject = stream
+  }, [stream])
+  return (
+    <div className="relative overflow-hidden rounded-xl bg-black/40">
+      {stream ? (
+        <video ref={ref} autoPlay playsInline className="h-full w-full object-cover" />
+      ) : (
+        <div className="flex h-full min-h-32 items-center justify-center text-sm text-white/60">
+          Подключение…
+        </div>
+      )}
+      <div className="absolute bottom-2 left-2 rounded-lg bg-black/60 px-2.5 py-1 text-xs font-medium text-white">
+        {name}
+      </div>
+    </div>
+  )
+}

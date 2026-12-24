@@ -69,3 +69,84 @@ export async function cloudChangePassword(current: string, next: string) {
     body: JSON.stringify({ current, new: next }),
   })
 }
+
+/* ---------------- мессенджер ---------------- */
+
+export interface CloudMember {
+  id: string
+  login: string
+  name: string
+}
+
+export interface ChatMessage {
+  seq: number
+  company_id: string
+  from: string
+  from_name: string
+  text: string
+  ts: number
+  file?: { id: string; name: string; size: number }
+}
+
+export interface Signal {
+  seq: number
+  company_id: string
+  from: string
+  from_name: string
+  to: string | null
+  kind: string
+  payload: Record<string, unknown> | null
+  ts: number
+}
+
+export async function cloudMembers(companyId: string) {
+  return request<{ members: CloudMember[]; me: string }>(
+    `cloud_members&company_id=${encodeURIComponent(companyId)}`,
+  )
+}
+
+export async function cloudMessages(companyId: string, after: number) {
+  return request<{ messages: ChatMessage[]; now: number }>(
+    `cloud_msgs&company_id=${encodeURIComponent(companyId)}&after=${after}`,
+  )
+}
+
+export async function cloudSendText(companyId: string, text: string) {
+  await request('cloud_send', {
+    method: 'POST',
+    body: JSON.stringify({ company_id: companyId, text }),
+  })
+}
+
+export async function cloudSendFile(companyId: string, text: string, file: File) {
+  const fd = new FormData()
+  fd.append('company_id', companyId)
+  fd.append('text', text)
+  fd.append('file', file)
+  const res = await fetch('/api/?action=cloud_send', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: fd,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? 'Ошибка загрузки')
+  }
+}
+
+export async function cloudSignal(
+  companyId: string,
+  kind: string,
+  payload: Record<string, unknown> | null,
+  to?: string,
+) {
+  await request('cloud_signal', {
+    method: 'POST',
+    body: JSON.stringify({ company_id: companyId, kind, payload, to: to ?? null }),
+  })
+}
+
+export async function cloudSignals(after: number) {
+  return request<{ signals: Signal[]; now: number }>(`cloud_signals&after=${after}`)
+}

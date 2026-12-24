@@ -20,6 +20,10 @@ $CONTENT_FILE = $DATA_DIR . '/content.json';
 $USERS_FILE   = $DATA_DIR . '/users.json';
 $CLOUD_USERS_FILE = $DATA_DIR . '/cloud_users.json';
 $CLOUD_COMPANIES_FILE = $DATA_DIR . '/cloud_companies.json';
+$CLOUD_MSGS_FILE = $DATA_DIR . '/cloud_messages.json';
+$CLOUD_SIGNALS_FILE = $DATA_DIR . '/cloud_signals.json';
+$CLOUD_FILES_FILE = $DATA_DIR . '/cloud_files.json';
+$UPLOAD_DIR = $DATA_DIR . '/cloud_uploads';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
 
@@ -78,6 +82,10 @@ if (!is_dir($DATA_DIR)) {
 }
 if (!is_file($CONTENT_FILE)) {
     @file_put_contents($CONTENT_FILE, '{}', LOCK_EX);
+}
+if (!is_dir($UPLOAD_DIR)) {
+    @mkdir($UPLOAD_DIR, 0700, true);
+    @file_put_contents($UPLOAD_DIR . '/.htaccess', "Require all denied\n");
 }
 
 /* Первичная установка: создаём администратора из install-password.txt */
@@ -203,6 +211,41 @@ function public_cloud_user(array $u, array $companiesFile): array {
 function valid_inn(string $inn): bool {
     return (bool) preg_match('/^(\d{10}|\d{12})$/', $inn);
 }
+
+/* Атомарное чтение-изменение-запись JSON (защита от гонок при параллельных запросах) */
+function update_json(string $file, $fallback, callable $mutator) {
+    $fh = fopen($file, 'c+');
+    if (!$fh) return false;
+    flock($fh, LOCK_EX);
+    $raw = stream_get_contents($fh);
+    $data = ($raw !== false && $raw !== '') ? json_decode($raw, true) : $fallback;
+    if (!is_array($data)) $data = $fallback;
+    $result = $mutator($data);
+    rewind($fh);
+    ftruncate($fh, 0);
+    fwrite($fh, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    fflush($fh);
+    flock($fh, LOCK_UN);
+    fclose($fh);
+    return $result;
+}
+
+/* Доступ пользователя облака к среде компании */
+function require_company_access(array $cu, string $companyId, array $companiesFile): void {
+    $ok = false;
+    foreach ($companiesFile['companies'] as $c) {
+        if ($c['id'] === $companyId) { $ok = true; break; }
+    }
+    if (!$ok) respond(404, ['error' => 'Компания не найдена']);
+    if (!in_array($companyId, $cu['companies'] ?? [], true)) {
+        respond(403, ['error' => 'Нет доступа к среде этой компании']);
+    }
+}
+
+const SIGNAL_TTL = 90;
+const SIGNAL_KINDS = ['call-start', 'call-join', 'offer', 'answer', 'ice', 'call-leave', 'call-end'];
+const MAX_UPLOAD = 67108864; /* 64 МБ */
+const BLOCKED_EXT = ['php', 'pht', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'cgi', 'pl', 'htaccess', 'htm', 'html'];
 
 /* ---------------- routing ---------------- */
 
@@ -692,6 +735,182 @@ switch ($action) {
             respond(500, ['error' => 'Не удалось сохранить']);
         }
         respond(200, ['ok' => true]);
+
+    /* ---------------- мессенджер ---------------- */
+
+    case 'cloud_members':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $cid = (string)($_GET['company_id'] ?? '');
+        require_company_access($cu, $cid, $companiesFile);
+        $members = [];
+        foreach ($cloudFile['users'] as $u) {
+            if (in_array($cid, $u['companies'] ?? [], true)) {
+                $members[] = ['id' => $u['id'], 'login' => $u['login'], 'name' => $u['name'] ?? $u['login']];
+            }
+        }
+        respond(200, ['members' => $members, 'me' => $cu['id']]);
+
+    case 'cloud_msgs':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $cid = (string)($_GET['company_id'] ?? '');
+        require_company_access($cu, $cid, $companiesFile);
+        $after = (int)($_GET['after'] ?? 0);
+        $store = read_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []]);
+        $out = [];
+        foreach ($store['list'] as $m) {
+            if ($m['company_id'] === $cid && $m['seq'] > $after) $out[] = $m;
+        }
+        if (count($out) > 200) $out = array_slice($out, -200);
+        respond(200, ['messages' => array_values($out), 'now' => $store['next']]);
+
+    case 'cloud_send':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+
+        /* JSON или multipart (для файла) */
+        $isMultipart = str_contains($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data');
+        if ($isMultipart) {
+            $cid = (string)($_POST['company_id'] ?? '');
+            $text = trim((string)($_POST['text'] ?? ''));
+        } else {
+            $in = body_json();
+            $cid = (string)($in['company_id'] ?? '');
+            $text = trim((string)($in['text'] ?? ''));
+        }
+        require_company_access($cu, $cid, $companiesFile);
+        if (mb_strlen($text) > 4000) respond(400, ['error' => 'Сообщение слишком длинное']);
+
+        $fileMeta = null;
+        if ($isMultipart && isset($_FILES['file']) && $_FILES['file']['error'] !== UPLOAD_ERR_NO_FILE) {
+            $f = $_FILES['file'];
+            if ($f['error'] !== UPLOAD_ERR_OK) respond(400, ['error' => 'Ошибка загрузки файла']);
+            if ($f['size'] > MAX_UPLOAD) respond(400, ['error' => 'Файл больше 64 МБ']);
+            $origName = basename((string)$f['name']);
+            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+            if (in_array($ext, BLOCKED_EXT, true)) {
+                respond(400, ['error' => 'Тип файла не разрешён']);
+            }
+            $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
+            if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
+                respond(500, ['error' => 'Не удалось сохранить файл']);
+            }
+            $fid = bin2hex(random_bytes(8));
+            $fileMeta = [
+                'id' => $fid,
+                'company_id' => $cid,
+                'from' => $cu['id'],
+                'name' => $origName,
+                'size' => (int)$f['size'],
+                'stored' => $stored,
+                'ts' => time(),
+            ];
+            $files = read_json($CLOUD_FILES_FILE, ['files' => []]);
+            $files['files'][] = $fileMeta;
+            write_json($CLOUD_FILES_FILE, $files);
+        }
+
+        if ($text === '' && !$fileMeta) respond(400, ['error' => 'Пустое сообщение']);
+
+        $msg = update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($cid, $cu, $text, $fileMeta) {
+            $seq = $s['next']++;
+            $m = [
+                'seq' => $seq,
+                'company_id' => $cid,
+                'from' => $cu['id'],
+                'from_name' => $cu['name'] ?? $cu['login'],
+                'text' => $text,
+                'ts' => time(),
+            ];
+            if ($fileMeta) {
+                $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size']];
+            }
+            $s['list'][] = $m;
+            if (count($s['list']) > 3000) $s['list'] = array_slice($s['list'], -3000);
+            return $m;
+        });
+        if ($msg === false) respond(500, ['error' => 'Не удалось отправить']);
+        respond(200, ['ok' => true, 'message' => $msg]);
+
+    case 'cloud_file':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $fid = (string)($_GET['id'] ?? '');
+        $files = read_json($CLOUD_FILES_FILE, ['files' => []]);
+        $meta = null;
+        foreach ($files['files'] as $f) {
+            if ($f['id'] === $fid) { $meta = $f; break; }
+        }
+        if (!$meta || !is_file($UPLOAD_DIR . '/' . $meta['stored'])) {
+            respond(404, ['error' => 'Файл не найден']);
+        }
+        require_company_access($cu, $meta['company_id'], $companiesFile);
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="' . rawurlencode($meta['name']) . '"');
+        header('Content-Length: ' . filesize($UPLOAD_DIR . '/' . $meta['stored']));
+        header('X-Content-Type-Options: nosniff');
+        readfile($UPLOAD_DIR . '/' . $meta['stored']);
+        exit;
+
+    /* ---------------- сигналинг звонков ---------------- */
+
+    case 'cloud_signal':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $cid = (string)($in['company_id'] ?? '');
+        $kind = (string)($in['kind'] ?? '');
+        $to = isset($in['to']) ? (string)$in['to'] : null;
+        $payload = $in['payload'] ?? null;
+        require_company_access($cu, $cid, $companiesFile);
+        if (!in_array($kind, SIGNAL_KINDS, true)) respond(400, ['error' => 'Неизвестный сигнал']);
+        if (json_encode($payload) === false || strlen(json_encode($payload)) > 65536) {
+            respond(400, ['error' => 'Слишком большой payload']);
+        }
+        $now = time();
+        $sig = update_json($CLOUD_SIGNALS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($now, $cid, $cu, $kind, $to, $payload) {
+            $sig = [
+                'seq' => $s['next']++,
+                'company_id' => $cid,
+                'from' => $cu['id'],
+                'from_name' => $cu['name'] ?? $cu['login'],
+                'to' => $to,
+                'kind' => $kind,
+                'payload' => $payload,
+                'ts' => $now,
+            ];
+            $s['list'][] = $sig;
+            $s['list'] = array_values(array_filter($s['list'], fn($x) => $x['ts'] > $now - SIGNAL_TTL));
+            return $sig;
+        });
+        if ($sig === false) respond(500, ['error' => 'Не удалось отправить сигнал']);
+        respond(200, ['ok' => true, 'seq' => $sig['seq']]);
+
+    case 'cloud_signals':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $after = (int)($_GET['after'] ?? 0);
+        $myCompanies = $cu['companies'] ?? [];
+        $now = time();
+        $store = read_json($CLOUD_SIGNALS_FILE, ['next' => 1, 'list' => []]);
+        $out = [];
+        foreach ($store['list'] as $sg) {
+            if ($sg['ts'] <= $now - SIGNAL_TTL) continue;
+            if ($sg['seq'] <= $after) continue;
+            if (!in_array($sg['company_id'], $myCompanies, true)) continue;
+            if ($sg['to'] !== null && $sg['to'] !== $cu['id']) continue;
+            $out[] = $sg;
+        }
+        respond(200, ['signals' => $out, 'now' => $store['next']]);
 
     default:
         respond(404, ['error' => 'Неизвестное действие']);

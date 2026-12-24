@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   Briefcase,
@@ -7,6 +7,7 @@ import {
   FolderOpen,
   KeyRound,
   LogOut,
+  MessageSquare,
 } from 'lucide-react'
 import {
   cloudChangePassword,
@@ -15,6 +16,8 @@ import {
   cloudMe,
   type CloudUser,
 } from './api'
+import { Messenger } from './Messenger'
+import { CallManager, type CallHandle } from './CallManager'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -26,7 +29,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
 ]
 
-type Page = { kind: 'area'; id: string } | { kind: 'password' }
+type Page = { kind: 'chat' } | { kind: 'area'; id: string } | { kind: 'password' }
 
 function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   const [login, setLogin] = useState('')
@@ -344,6 +347,7 @@ export function CloudApp() {
   const [booting, setBooting] = useState(true)
   const [mobileNav, setMobileNav] = useState(false)
   const [companyId, setCompanyId] = useState('')
+  const callRef = useRef<CallHandle>(null)
 
   useEffect(() => {
     cloudMe()
@@ -361,7 +365,7 @@ export function CloudApp() {
     user?.companies.find((c) => c.id === companyId) ?? user?.companies[0] ?? null
 
   const currentPage: Page | null =
-    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'password' })
+    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'chat' })
 
   if (booting) {
     return (
@@ -383,6 +387,17 @@ export function CloudApp() {
       <div className="px-1.5 pb-1 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
         Рабочее пространство
       </div>
+      <button
+        type="button"
+        className={navBtn(currentPage?.kind === 'chat')}
+        onClick={() => {
+          setPage({ kind: 'chat' })
+          setMobileNav(false)
+        }}
+      >
+        <MessageSquare className="h-4 w-4" />
+        Мессенджер
+      </button>
       {allowedAreas.length === 0 && (
         <div className="rounded-xl bg-amber-50 px-3.5 py-3 text-xs text-amber-700">
           Нет доступных разделов — обратитесь к администратору
@@ -517,13 +532,24 @@ export function CloudApp() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-10">
-          {currentPage?.kind === 'area' ? (
+          {currentPage?.kind === 'chat' ? (
+            <div className="h-[calc(100vh-10rem)] min-h-96">
+              <Messenger
+                user={user}
+                company={activeCompany}
+                onStartCall={(mode, cid, cname) =>
+                  callRef.current?.startCall(mode, cid, cname)
+                }
+              />
+            </div>
+          ) : currentPage?.kind === 'area' ? (
             <AreaPanel id={currentPage.id} />
           ) : (
             <PasswordPanel />
           )}
         </main>
       </div>
+      <CallManager ref={callRef} user={user} />
     </div>
   )
 }
