@@ -69,12 +69,15 @@ export function Messenger({
       return
     }
     let stop = false
+    let timer: ReturnType<typeof setTimeout> | undefined
     afterRef.current = 0
     setMessages([])
 
     const pump = async () => {
+      if (stop) return
       try {
         const r = await cloudMessages(companyId, afterRef.current, peerId)
+        if (stop) return
         if (r.messages.length > 0) {
           setMessages((prev) => {
             const seen = new Set(prev.map((m) => m.seq))
@@ -87,11 +90,12 @@ export function Messenger({
       } catch {
         /* повторим */
       }
-      if (!stop) setTimeout(pump, 3000)
+      if (!stop) timer = setTimeout(pump, 3000)
     }
     void pump()
     return () => {
       stop = true
+      if (timer !== undefined) clearTimeout(timer)
     }
   }, [companyId, peerId, scrollDown])
 

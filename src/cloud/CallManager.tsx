@@ -331,9 +331,12 @@ export const CallManager = forwardRef<
 
     useEffect(() => {
       let stop = false
+      let timer: ReturnType<typeof setTimeout> | undefined
       const pump = async () => {
+        if (stop) return
         try {
           const r = await cloudSignals(lastSeq.current)
+          if (stop) return
           for (const s of r.signals) {
             if (s.seq > lastSeq.current) lastSeq.current = s.seq
             await handleSignal(s)
@@ -341,11 +344,12 @@ export const CallManager = forwardRef<
         } catch {
           /* сеть/API недоступны — повторим */
         }
-        if (!stop) setTimeout(pump, 2000)
+        if (!stop) timer = setTimeout(pump, 2000)
       }
       void pump()
       return () => {
         stop = true
+        if (timer !== undefined) clearTimeout(timer)
       }
     }, [handleSignal])
 
