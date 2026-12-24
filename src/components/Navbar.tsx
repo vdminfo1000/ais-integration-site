@@ -47,9 +47,9 @@ export function Navbar() {
             href="/cloud/"
             title="Рабочее пространство"
             aria-label="Вход в рабочее пространство"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:bg-[#0071E3]/10 hover:text-[#0071E3]"
+            className="gloss-btn-primary inline-flex h-8 w-8 items-center justify-center rounded-full"
           >
-            <Cloud className="h-[18px] w-[18px]" />
+            <Cloud className="h-4 w-4" strokeWidth={2.2} />
           </a>
         </div>
 
