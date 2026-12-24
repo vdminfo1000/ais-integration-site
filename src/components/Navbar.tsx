@@ -37,19 +37,19 @@ export function Navbar() {
 
         <div className="hidden items-center gap-2 md:flex">
           <a
+            href={`tel:${contact.phoneHref}`}
+            className="gloss-pill-surface inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:text-[#0071E3]"
+          >
+            <Phone className="h-3.5 w-3.5 text-[#0071E3]" />
+            <span>{contact.phoneDisplay}</span>
+          </a>
+          <a
             href="/cloud/"
             title="Рабочее пространство"
             aria-label="Вход в рабочее пространство"
             className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:bg-[#0071E3]/10 hover:text-[#0071E3]"
           >
             <Cloud className="h-[18px] w-[18px]" />
-          </a>
-          <a
-            href={`tel:${contact.phoneHref}`}
-            className="gloss-pill-surface inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold text-[#1D1D1F] transition-all hover:-translate-y-0.5 hover:text-[#0071E3]"
-          >
-            <Phone className="h-3.5 w-3.5 text-[#0071E3]" />
-            <span>{contact.phoneDisplay}</span>
           </a>
         </div>
 
