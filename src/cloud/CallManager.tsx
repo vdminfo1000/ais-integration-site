@@ -29,7 +29,7 @@ export interface CallHandle {
   ) => void
 }
 
-type Phase = 'idle' | 'incoming' | 'active'
+export type Phase = 'idle' | 'incoming' | 'active'
 
 interface RemotePeer {
   userId: string
@@ -48,9 +48,11 @@ export const CallManager = forwardRef<
   {
     user: CloudUser
     onIncoming?: (caller: string | null) => void
+    onPhaseChange?: (phase: Phase) => void
     portalEl?: HTMLElement | null
+    compact?: boolean
   }
->(function CallManager({ user, onIncoming, portalEl }, ref) {
+>(function CallManager({ user, onIncoming, onPhaseChange, portalEl, compact }, ref) {
     const [phase, setPhase] = useState<Phase>('idle')
     const [mode, setMode] = useState<'audio' | 'video'>('video')
     const [callId, setCallId] = useState('')
@@ -369,11 +371,16 @@ export const CallManager = forwardRef<
       return () => clearTimeout(t)
     }, [phase])
 
-    /* уведомляем родителя о входящем звонке (мигание кнопки мессенджера) */
+    /* уведомляем родителя о входящем звонке (мигание кнопки мессенджера);
+       колбэки — в ref'ах, чтобы effect не перезапускался от инлайн-функций */
+    const cbRef = useRef({ onIncoming, onPhaseChange })
+    cbRef.current = { onIncoming, onPhaseChange }
     useEffect(() => {
-      onIncoming?.(phase === 'incoming' ? callerName : null)
-      return () => onIncoming?.(null)
-    }, [phase, callerName, onIncoming])
+      cbRef.current.onIncoming?.(phase === 'incoming' ? callerName : null)
+    }, [phase, callerName])
+    useEffect(() => {
+      cbRef.current.onPhaseChange?.(phase)
+    }, [phase])
 
     /* ---------- media controls ---------- */
 
@@ -454,6 +461,90 @@ export const CallManager = forwardRef<
           {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       ) : null
+
+    /* компактная полоса — окно мессенджера свёрнуто, звонок сворачивается с ним */
+    if (compact && !expanded && portalEl && phase !== 'idle') {
+      const bar = (
+        <div className="absolute inset-0 z-30 flex items-center justify-between gap-2 border-t border-black/10 bg-[#0B1524] px-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Phone className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#34C759]" />
+            <span className="truncate text-xs font-medium text-white">
+              {phase === 'incoming'
+                ? `Входящий: ${callerName}`
+                : `${mode === 'video' ? 'Видео' : 'Аудио'} · ${companyName}`}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {phase === 'incoming' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPhase('idle')}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white"
+                  aria-label="Отклонить"
+                >
+                  <PhoneOff className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => acceptCall(callId, companyId, companyName, mode)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-green-500 text-white"
+                  aria-label="Принять"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                    micOn ? 'bg-white/15 text-white' : 'bg-red-500 text-white'
+                  }`}
+                  aria-label="Микрофон"
+                >
+                  {micOn ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void endCall(true)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-red-500 text-white"
+                  aria-label="Завершить"
+                >
+                  <PhoneOff className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+              aria-label="На весь экран"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {/* звук собеседников продолжает играть в свёрнутом окне */}
+          {remotes.map((r) => (
+            <RemoteAudio key={r.userId} stream={r.stream} />
+          ))}
+        </div>
+      )
+      return (
+        <>
+          {error && (
+            <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-red-600 px-5 py-3 text-sm text-white shadow-xl">
+              {error}
+              <button className="ml-3 underline" onClick={() => setError('')}>
+                ×
+              </button>
+            </div>
+          )}
+          {createPortal(bar, portalEl)}
+        </>
+      )
+    }
 
     const callUI = (
       <>
@@ -600,6 +691,14 @@ export const CallManager = forwardRef<
     )
   },
 )
+
+function RemoteAudio({ stream }: { stream: MediaStream | null }) {
+  const ref = useRef<HTMLAudioElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream
+  }, [stream])
+  return <audio ref={ref} autoPlay className="hidden" />
+}
 
 function RemoteVideo({ name, stream }: { name: string; stream: MediaStream | null }) {
   const ref = useRef<HTMLVideoElement>(null)

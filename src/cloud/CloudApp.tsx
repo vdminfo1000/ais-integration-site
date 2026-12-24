@@ -20,7 +20,7 @@ import {
   type CloudUser,
 } from './api'
 import { Messenger } from './Messenger'
-import { CallManager, type CallHandle } from './CallManager'
+import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -352,7 +352,9 @@ export function CloudApp() {
   const [companyId, setCompanyId] = useState('')
   const callRef = useRef<CallHandle>(null)
   const [chatOpen, setChatOpen] = useState(false)
+  const [chatMin, setChatMin] = useState(false)
   const [incoming, setIncoming] = useState<string | null>(null)
+  const [callPhase, setCallPhase] = useState<Phase>('idle')
   const [callPortalEl, setCallPortalEl] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
@@ -550,6 +552,9 @@ export function CloudApp() {
           user={user}
           company={activeCompany}
           onClose={() => setChatOpen(false)}
+          min={chatMin}
+          onToggleMin={() => setChatMin((v) => !v)}
+          callActive={callPhase !== 'idle'}
           onAreaMount={setCallPortalEl}
           onStartCall={(mode, cid, cname, to) =>
             callRef.current?.startCall(mode, cid, cname, to)
@@ -561,9 +566,14 @@ export function CloudApp() {
         user={user}
         onIncoming={(caller) => {
           setIncoming(caller)
-          if (caller) setChatOpen(true)
+          if (caller) {
+            setChatOpen(true)
+            setChatMin(false)
+          }
         }}
+        onPhaseChange={setCallPhase}
         portalEl={callPortalEl}
+        compact={chatMin}
       />
     </div>
   )
@@ -575,16 +585,21 @@ function ChatWindow({
   user,
   company,
   onClose,
+  min,
+  onToggleMin,
+  callActive,
   onAreaMount,
   onStartCall,
 }: {
   user: CloudUser
   company: CloudCompany | null
   onClose: () => void
+  min: boolean
+  onToggleMin: () => void
+  callActive: boolean
   onAreaMount: (el: HTMLElement | null) => void
   onStartCall: (m: 'audio' | 'video', cid: string, cname: string, to?: string) => void
 }) {
-  const [min, setMin] = useState(false)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const winRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null)
@@ -634,7 +649,7 @@ function ChatWindow({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={() => setMin((v) => !v)}
+            onClick={onToggleMin}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6E73] transition-colors hover:bg-black/5"
             aria-label={min ? 'Развернуть' : 'Свернуть'}
           >
@@ -651,10 +666,18 @@ function ChatWindow({
         </div>
       </div>
       <div
-        ref={min ? null : onAreaMount}
-        className={min ? 'hidden' : 'relative min-h-0 flex-1'}
+        ref={onAreaMount}
+        className={
+          min
+            ? callActive
+              ? 'relative h-11 shrink-0'
+              : 'hidden'
+            : 'relative min-h-0 flex-1'
+        }
       >
-        <Messenger user={user} company={company} onStartCall={onStartCall} />
+        <div className={min ? 'hidden' : 'h-full'}>
+          <Messenger user={user} company={company} onStartCall={onStartCall} />
+        </div>
       </div>
     </div>
   )
