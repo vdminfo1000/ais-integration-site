@@ -6,9 +6,12 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import {
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   MonitorUp,
   Phone,
   PhoneOff,
@@ -42,8 +45,12 @@ const rand = () => Math.random().toString(36).slice(2) + Date.now().toString(36)
 
 export const CallManager = forwardRef<
   CallHandle,
-  { user: CloudUser; onIncoming?: (caller: string | null) => void }
->(function CallManager({ user, onIncoming }, ref) {
+  {
+    user: CloudUser
+    onIncoming?: (caller: string | null) => void
+    portalEl?: HTMLElement | null
+  }
+>(function CallManager({ user, onIncoming, portalEl }, ref) {
     const [phase, setPhase] = useState<Phase>('idle')
     const [mode, setMode] = useState<'audio' | 'video'>('video')
     const [callId, setCallId] = useState('')
@@ -54,6 +61,7 @@ export const CallManager = forwardRef<
     const [micOn, setMicOn] = useState(true)
     const [camOn, setCamOn] = useState(true)
     const [sharing, setSharing] = useState(false)
+    const [expanded, setExpanded] = useState(false)
     const [error, setError] = useState('')
 
     const lastSeq = useRef(0)
@@ -182,6 +190,7 @@ export const CallManager = forwardRef<
         setPhase('idle')
         setCallId('')
         setSharing(false)
+        setExpanded(false)
         setMicOn(true)
         setCamOn(true)
       },
@@ -424,19 +433,34 @@ export const CallManager = forwardRef<
 
     if (phase === 'idle' && !error) return null
 
-    return (
-      <>
-        {error && (
-          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-red-600 px-5 py-3 text-sm text-white shadow-xl">
-            {error}
-            <button className="ml-3 underline" onClick={() => setError('')}>
-              ×
-            </button>
-          </div>
-        )}
+    /* встроен в окно мессенджера или развёрнут на весь экран */
+    const embedded = !expanded && !!portalEl
+    const frame = embedded
+      ? 'absolute inset-0 z-30'
+      : 'fixed inset-0 z-50'
 
+    const expandBtn = (dark: boolean) =>
+      portalEl ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors ${
+            dark
+              ? 'bg-white/15 text-white hover:bg-white/25'
+              : 'bg-black/5 text-[#6E6E73] hover:bg-black/10'
+          }`}
+          aria-label={expanded ? 'Свернуть в окно' : 'На весь экран'}
+        >
+          {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        </button>
+      ) : null
+
+    const callUI = (
+      <>
         {phase === 'incoming' && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div
+            className={`${frame} flex items-center justify-center bg-black/40 backdrop-blur-sm`}
+          >
             <div className="w-full max-w-sm rounded-3xl bg-white p-8 text-center shadow-2xl">
               <div className="mx-auto flex h-16 w-16 animate-pulse items-center justify-center rounded-full bg-[#0071E3]/10">
                 <Phone className="h-7 w-7 text-[#0071E3]" />
@@ -449,7 +473,7 @@ export const CallManager = forwardRef<
               <p className="mt-0.5 text-xs text-[#86868B]">
                 {mode === 'video' ? 'Видеозвонок' : 'Аудиозвонок'}
               </p>
-              <div className="mt-6 flex justify-center gap-4">
+              <div className="mt-6 flex items-center justify-center gap-4">
                 <button
                   type="button"
                   onClick={() => setPhase('idle')}
@@ -467,23 +491,29 @@ export const CallManager = forwardRef<
                   <Phone className="h-5 w-5" />
                 </button>
               </div>
+              {expandBtn(false) && (
+                <div className="mt-4 flex justify-center">{expandBtn(false)}</div>
+              )}
             </div>
           </div>
         )}
 
         {phase === 'active' && (
-          <div className="fixed inset-0 z-50 flex flex-col bg-[#0B1524]">
-            <div className="flex items-center justify-between px-5 py-3 text-white">
+          <div className={`${frame} flex flex-col bg-[#0B1524]`}>
+            <div className="flex items-center justify-between px-4 py-2.5 text-white">
               <div className="text-sm font-medium">
                 {mode === 'video' ? 'Видеозвонок' : 'Аудиозвонок'}
                 {companyName ? ` · ${companyName}` : ''}
               </div>
-              <div className="text-xs text-white/50">
-                {remotes.filter((r) => r.stream).length} участн.
+              <div className="flex items-center gap-2">
+                <div className="text-xs text-white/50">
+                  {remotes.filter((r) => r.stream).length} участн.
+                </div>
+                {expandBtn(true)}
               </div>
             </div>
 
-            <div className="relative flex-1 overflow-hidden p-4">
+            <div className="relative flex-1 overflow-hidden p-3">
               <div className="grid h-full gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {remotes.length === 0 && (
                   <div className="col-span-full flex items-center justify-center text-sm text-white/60">
@@ -501,16 +531,18 @@ export const CallManager = forwardRef<
                   autoPlay
                   playsInline
                   muted
-                  className="absolute right-6 bottom-6 h-32 w-44 rounded-xl border border-white/20 object-cover shadow-xl"
+                  className={`absolute rounded-xl border border-white/20 object-cover shadow-xl ${
+                    embedded ? 'right-2 bottom-2 h-20 w-28' : 'right-6 bottom-6 h-32 w-44'
+                  }`}
                 />
               )}
             </div>
 
-            <div className="flex items-center justify-center gap-4 pb-6">
+            <div className="flex items-center justify-center gap-3 pb-4">
               <button
                 type="button"
                 onClick={toggleMic}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
                   micOn ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-red-500 text-white'
                 }`}
                 aria-label="Микрофон"
@@ -521,7 +553,7 @@ export const CallManager = forwardRef<
                 <button
                   type="button"
                   onClick={toggleCam}
-                  className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
                     camOn ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-red-500 text-white'
                   }`}
                   aria-label="Камера"
@@ -532,7 +564,7 @@ export const CallManager = forwardRef<
               <button
                 type="button"
                 onClick={() => void toggleShare()}
-                className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
                   sharing ? 'bg-[#0071E3] text-white' : 'bg-white/15 text-white hover:bg-white/25'
                 }`}
                 aria-label="Демонстрация экрана"
@@ -542,7 +574,7 @@ export const CallManager = forwardRef<
               <button
                 type="button"
                 onClick={() => void endCall(true)}
-                className="flex h-12 w-14 items-center justify-center rounded-full bg-red-500 text-white transition-transform hover:scale-105"
+                className="flex h-11 w-13 items-center justify-center rounded-full bg-red-500 text-white transition-transform hover:scale-105"
                 aria-label="Завершить"
               >
                 <PhoneOff className="h-5 w-5" />
@@ -550,6 +582,20 @@ export const CallManager = forwardRef<
             </div>
           </div>
         )}
+      </>
+    )
+
+    return (
+      <>
+        {error && (
+          <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-red-600 px-5 py-3 text-sm text-white shadow-xl">
+            {error}
+            <button className="ml-3 underline" onClick={() => setError('')}>
+              ×
+            </button>
+          </div>
+        )}
+        {embedded ? createPortal(callUI, portalEl) : callUI}
       </>
     )
   },

@@ -353,6 +353,7 @@ export function CloudApp() {
   const callRef = useRef<CallHandle>(null)
   const [chatOpen, setChatOpen] = useState(false)
   const [incoming, setIncoming] = useState<string | null>(null)
+  const [callPortalEl, setCallPortalEl] = useState<HTMLElement | null>(null)
 
   useEffect(() => {
     cloudMe()
@@ -549,12 +550,21 @@ export function CloudApp() {
           user={user}
           company={activeCompany}
           onClose={() => setChatOpen(false)}
+          onAreaMount={setCallPortalEl}
           onStartCall={(mode, cid, cname, to) =>
             callRef.current?.startCall(mode, cid, cname, to)
           }
         />
       )}
-      <CallManager ref={callRef} user={user} onIncoming={setIncoming} />
+      <CallManager
+        ref={callRef}
+        user={user}
+        onIncoming={(caller) => {
+          setIncoming(caller)
+          if (caller) setChatOpen(true)
+        }}
+        portalEl={callPortalEl}
+      />
     </div>
   )
 }
@@ -565,11 +575,13 @@ function ChatWindow({
   user,
   company,
   onClose,
+  onAreaMount,
   onStartCall,
 }: {
   user: CloudUser
   company: CloudCompany | null
   onClose: () => void
+  onAreaMount: (el: HTMLElement | null) => void
   onStartCall: (m: 'audio' | 'video', cid: string, cname: string, to?: string) => void
 }) {
   const [min, setMin] = useState(false)
@@ -638,7 +650,10 @@ function ChatWindow({
           </button>
         </div>
       </div>
-      <div className={min ? 'hidden' : 'min-h-0 flex-1'}>
+      <div
+        ref={min ? null : onAreaMount}
+        className={min ? 'hidden' : 'relative min-h-0 flex-1'}
+      >
         <Messenger user={user} company={company} onStartCall={onStartCall} />
       </div>
     </div>
