@@ -333,6 +333,7 @@ function Duct({
   dir = 'x',
   h = 10,
   dy = SLAB_T + 9,
+  tone = 'steel',
 }: {
   level: number
   at: number
@@ -341,7 +342,12 @@ function Duct({
   dir?: 'x' | 'y'
   h?: number
   dy?: number
+  tone?: 'steel' | 'violet'
 }) {
+  const c =
+    tone === 'steel'
+      ? { top: 'rgba(150,165,190,0.5)', face: 'rgba(92,107,132,0.58)', end: 'rgba(70,82,105,0.62)' }
+      : { top: 'rgba(150,125,195,0.45)', face: 'rgba(84,66,118,0.6)', end: 'rgba(62,47,92,0.65)' }
   const s: P = dir === 'x' ? [-8, -4] : [8, -4] // глубина сечения в изометрии
   const A = dir === 'x' ? iso(from, at, level) : iso(at, from, level)
   const B = dir === 'x' ? iso(to, at, level) : iso(at, to, level)
@@ -351,9 +357,9 @@ function Duct({
   const bs: P = [b[0] + s[0], b[1] + s[1]]
   return (
     <g>
-      <polygon points={pts([a, b, bs, as])} fill="rgba(150,165,190,0.5)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
-      <polygon points={pts([a, b, [b[0], b[1] + h], [a[0], a[1] + h]])} fill="rgba(92,107,132,0.58)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
-      <polygon points={pts([b, bs, [bs[0], bs[1] + h], [b[0], b[1] + h]])} fill="rgba(70,82,105,0.62)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
+      <polygon points={pts([a, b, bs, as])} fill={c.top} stroke="rgba(255,255,255,0.2)" strokeWidth="0.9" />
+      <polygon points={pts([a, b, [b[0], b[1] + h], [a[0], a[1] + h]])} fill={c.face} stroke="rgba(255,255,255,0.18)" strokeWidth="0.9" />
+      <polygon points={pts([b, bs, [bs[0], bs[1] + h], [b[0], b[1] + h]])} fill={c.end} stroke="rgba(255,255,255,0.16)" strokeWidth="0.8" />
       {[0.25, 0.5, 0.75].map((f) => {
         const p = lerp(a, b, f)
         const ps = lerp(as, bs, f)
@@ -365,9 +371,86 @@ function Duct({
   )
 }
 
+/** Труба-цилиндр: тело с бликом, колена, торцы, подвесы от перекрытия. */
+function Pipe({
+  path,
+  level,
+  color,
+  light,
+  r = 2.4,
+  dy = 16,
+  hangers = true,
+  flow,
+}: {
+  path: [number, number][]
+  level: number
+  color: string
+  light: string
+  r?: number
+  dy?: number
+  hangers?: boolean
+  flow?: boolean
+}) {
+  const p3 = path.map(([gx, gy]) => {
+    const [x, y] = iso(gx, gy, level)
+    return [x, y + dy] as P
+  })
+  const line = pts(p3)
+  return (
+    <g>
+      {/* подвесы от перекрытия */}
+      {hangers &&
+        p3.slice(0, -1).map((p, i) => {
+          const q = lerp(p, p3[i + 1], 0.5)
+          return (
+            <line
+              key={i}
+              x1={q[0]}
+              y1={q[1] - dy + SLAB_T}
+              x2={q[0]}
+              y2={q[1] - r}
+              stroke="rgba(255,255,255,0.18)"
+              strokeWidth="0.9"
+            />
+          )
+        })}
+      {/* тело трубы */}
+      <polyline points={line} stroke={color} strokeWidth={r * 2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      {/* блик — светлая кромка сверху */}
+      <polyline
+        points={line}
+        stroke={light}
+        strokeWidth={r * 0.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+        opacity="0.85"
+        transform={`translate(0 ${(-r * 0.6).toFixed(1)})`}
+      />
+      {/* анимация потока внутри трубы */}
+      {flow && (
+        <polyline
+          points={line}
+          stroke="rgba(255,255,255,0.55)"
+          strokeWidth="1.1"
+          fill="none"
+          className="mep-flow"
+        />
+      )}
+      {/* колена */}
+      {p3.slice(1, -1).map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r={r * 1.15} fill={color} stroke={light} strokeWidth="0.8" />
+      ))}
+      {/* торцы-заглушки */}
+      {[p3[0], p3[p3.length - 1]].map(([x, y], i) => (
+        <ellipse key={i} cx={x} cy={y} rx={r * 0.95} ry={r * 0.5} fill="#0B1524" stroke={light} strokeWidth="0.7" />
+      ))}
+    </g>
+  )
+}
+
 /** Детализированные трассы инженерных систем этажа. */
 function MepRuns({ level, flow }: { level: number; flow: boolean }) {
-  const cls = flow ? 'mep-flow' : undefined
   const run = (gx: number, gy: number, dy = SLAB_T + 14): P => {
     const [x, y] = iso(gx, gy, level)
     return [x, y + dy]
@@ -382,53 +465,65 @@ function MepRuns({ level, flow }: { level: number; flow: boolean }) {
       {/* диффузоры под приточным воздуховодом */}
       {[0.9, 2.1, 3.4, 4.3].map((gx) => {
         const [x, y] = run(gx, 1.3, SLAB_T + 23)
-        return <rect key={gx} x={x - 2.6} y={y - 2.6} width="5.2" height="5.2" rx="0.8" fill="rgba(150,165,190,0.45)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
+        return (
+          <g key={gx}>
+            <rect x={x - 2.8} y={y - 2.8} width="5.6" height="5.6" rx="0.8" fill="rgba(150,165,190,0.45)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+            <line x1={x - 1.6} y1={y} x2={x + 1.6} y2={y} stroke="rgba(255,255,255,0.3)" strokeWidth="0.7" />
+            <line x1={x} y1={y - 1.6} x2={x} y2={y + 1.6} stroke="rgba(255,255,255,0.3)" strokeWidth="0.7" />
+          </g>
+        )
       })}
-      {/* водоснабжение: подача и обратка парой */}
-      <polyline
-        points={pts([run(4.25, 0.2, 16), run(4.25, 3.6, 16), run(3.5, 3.6, 16)])}
-        stroke="#2997FF"
-        strokeWidth="2.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        className={cls}
+      {/* водоснабжение: подача и обратка спаренными трубами с отводом */}
+      <Pipe
+        path={[
+          [4.25, 0.2],
+          [4.25, 3.6],
+          [3.5, 3.6],
+        ]}
+        level={level}
+        color="#1D6FD1"
+        light="#7EC0FF"
+        r={2.3}
+        dy={16}
+        flow={flow}
       />
-      <polyline
-        points={pts([run(4.45, 0.2, 18.5), run(4.45, 3.7, 18.5), run(3.6, 3.7, 18.5)])}
-        stroke="#64D2FF"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-        className={cls}
+      <Pipe
+        path={[
+          [4.45, 0.2],
+          [4.45, 3.7],
+          [3.6, 3.7],
+        ]}
+        level={level}
+        color="#2E8FBF"
+        light="#9EDFFF"
+        r={1.8}
+        dy={19}
+        hangers={false}
+        flow={flow}
       />
-      {/* задвижки на подаче и обратке */}
+      {/* задвижки на подаче */}
       {[1.2, 2.6].map((gy) => {
         const [x, y] = run(4.25, gy, 16)
-        return <circle key={gy} cx={x} cy={y} r="2.2" fill="#0B1524" stroke="#2997FF" strokeWidth="1.1" />
+        return (
+          <g key={gy}>
+            <circle cx={x} cy={y} r="2.6" fill="#1D6FD1" stroke="#9EDFFF" strokeWidth="0.9" />
+            <line x1={x - 1.4} y1={y - 1.4} x2={x + 1.4} y2={y + 1.4} stroke="#E8F4FF" strokeWidth="0.9" />
+          </g>
+        )
       })}
       {/* спринклерная магистраль с оросителями */}
-      <polyline
-        points={pts([run(0.25, 3.3, 20), run(4.6, 3.3, 20)])}
-        stroke="#5AC8FA"
-        strokeWidth="2"
-        strokeLinecap="round"
-        fill="none"
-        className={cls}
-      />
+      <Pipe path={[[0.25, 3.3], [4.6, 3.3]]} level={level} color="#C24A3E" light="#FF8A75" r={2.1} dy={21} flow={flow} />
       {[0.8, 1.6, 2.4, 3.2, 4.0].map((gx) => {
-        const [x, y] = run(gx, 3.3, 20)
-        return <line key={gx} x1={x} y1={y} x2={x} y2={y + 4.5} stroke="#5AC8FA" strokeWidth="1.3" strokeLinecap="round" />
+        const [x, y] = run(gx, 3.3, 21)
+        return (
+          <g key={gx}>
+            <line x1={x} y1={y} x2={x} y2={y + 4.5} stroke="#C24A3E" strokeWidth="2" strokeLinecap="round" />
+            <circle cx={x} cy={y + 5} r="1.3" fill="#FF8A75" />
+          </g>
+        )
       })}
-      {/* кабельный лоток с перемычками */}
-      <polyline points={pts([run(0.3, 0.7, 15), run(4.7, 0.7, 15)])} stroke="#BF5AF2" strokeWidth="1.6" strokeLinecap="round" fill="none" className={cls} />
-      <polyline points={pts([run(0.3, 0.7, 17.5), run(4.7, 0.7, 17.5)])} stroke="#BF5AF2" strokeWidth="1.1" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
-      {[0.8, 1.8, 2.8, 3.8].map((gx) => {
-        const [x, y1] = run(gx, 0.7, 15)
-        const [, y2] = run(gx, 0.7, 17.5)
-        return <line key={gx} x1={x} y1={y1} x2={x} y2={y2} stroke="#BF5AF2" strokeWidth="0.9" strokeOpacity="0.6" />
-      })}
+      {/* кабельный лоток */}
+      <Duct level={level} at={0.7} from={0.3} to={4.7} h={5} dy={SLAB_T + 12} tone="violet" />
       {/* узловые коробки */}
       {[run(1.05, 2.6), run(2.6, 3.3), run(4.25, 3.6)].map(([x, y], i) => (
         <rect key={i} x={x - 2.4} y={y - 2.4} width="4.8" height="4.8" rx="1.2" fill="#0B1524" stroke="#5AC8FA" strokeWidth="1" />
@@ -439,31 +534,38 @@ function MepRuns({ level, flow }: { level: number; flow: boolean }) {
 
 /** Вертикальные стояки инженерных систем на всю высоту здания. */
 function MepRisers({ flow }: { flow: boolean }) {
-  const cls = flow ? 'mep-flow' : undefined
-  const riser = (gx: number, gy: number, color: string, w: number) => {
+  const riser = (gx: number, gy: number, color: string, light: string, w: number) => {
     const [x, yTop] = iso(gx, gy, FLOORS)
     const [, yBot] = iso(gx, gy, 0)
     return (
-      <line
-        x1={x}
-        y1={yTop}
-        x2={x}
-        y2={yBot}
-        stroke={color}
-        strokeWidth={w}
-        strokeLinecap="round"
-        strokeOpacity="0.9"
-        className={cls}
-      />
+      <g key={`${gx}-${gy}`}>
+        <line x1={x} y1={yTop} x2={x} y2={yBot} stroke={color} strokeWidth={w * 2} strokeLinecap="round" />
+        <line
+          x1={x - w * 0.35}
+          y1={yTop}
+          x2={x - w * 0.35}
+          y2={yBot}
+          stroke={light}
+          strokeWidth={w * 0.7}
+          opacity="0.8"
+        />
+        {flow && <line x1={x} y1={yTop} x2={x} y2={yBot} stroke="rgba(255,255,255,0.5)" strokeWidth="1" className="mep-flow" />}
+        {/* муфты на каждом этаже */}
+        {[1, 2, 3].map((l) => {
+          const [, y] = iso(gx, gy, l)
+          return <line key={l} x1={x - w} y1={y} x2={x + w} y2={y} stroke={light} strokeWidth="0.9" />
+        })}
+        <ellipse cx={x} cy={yBot} rx={w * 0.9} ry={w * 0.45} fill="#0B1524" stroke={light} strokeWidth="0.7" />
+      </g>
     )
   }
   return (
     <g>
-      {riser(4.3, 0.4, '#BF5AF2', 2.4)}
-      {riser(4.55, 3.9, '#2997FF', 2.8)}
-      {riser(4.35, 3.95, '#64D2FF', 1.8)}
-      {riser(0.4, 3.9, '#5AC8FA', 2.4)}
-      {riser(0.45, 0.45, '#FF9F0A', 3)}
+      {riser(4.3, 0.4, '#8B3DC7', '#DCA5FF', 1.4)}
+      {riser(4.55, 3.9, '#1D6FD1', '#7EC0FF', 1.6)}
+      {riser(4.35, 3.95, '#2E8FBF', '#9EDFFF', 1.1)}
+      {riser(0.4, 3.9, '#C24A3E', '#FF8A75', 1.4)}
+      {riser(0.45, 0.45, '#C77E0A', '#FFC266', 1.7)}
     </g>
   )
 }
