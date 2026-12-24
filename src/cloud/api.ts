@@ -78,11 +78,13 @@ export interface CloudMember {
   login: string
   name: string
   position?: string
+  companies?: string[]
 }
 
 export interface ChatMessage {
   seq: number
   company_id: string
+  to?: string
   from: string
   from_name: string
   text: string
@@ -101,29 +103,31 @@ export interface Signal {
   ts: number
 }
 
-export async function cloudMembers(companyId: string) {
+export async function cloudMembers(companyId = '') {
   return request<{ members: CloudMember[]; me: string }>(
     `cloud_members&company_id=${encodeURIComponent(companyId)}`,
   )
 }
 
-export async function cloudMessages(companyId: string, after: number) {
+export async function cloudMessages(companyId: string, after: number, to = '') {
   return request<{ messages: ChatMessage[]; now: number }>(
-    `cloud_msgs&company_id=${encodeURIComponent(companyId)}&after=${after}`,
+    `cloud_msgs&company_id=${encodeURIComponent(companyId)}&after=${after}` +
+      (to ? `&to=${encodeURIComponent(to)}` : ''),
   )
 }
 
-export async function cloudSendText(companyId: string, text: string) {
+export async function cloudSendText(companyId: string, text: string, to = '') {
   await request('cloud_send', {
     method: 'POST',
-    body: JSON.stringify({ company_id: companyId, text }),
+    body: JSON.stringify({ company_id: companyId, text, to: to || undefined }),
   })
 }
 
-export async function cloudSendFile(companyId: string, text: string, file: File) {
+export async function cloudSendFile(companyId: string, text: string, file: File, to = '') {
   const fd = new FormData()
   fd.append('company_id', companyId)
   fd.append('text', text)
+  if (to) fd.append('to', to)
   fd.append('file', file)
   const res = await fetch('/api/?action=cloud_send', {
     method: 'POST',

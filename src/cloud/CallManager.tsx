@@ -18,7 +18,12 @@ import {
 import { cloudSignal, cloudSignals, type CloudUser, type Signal } from './api'
 
 export interface CallHandle {
-  startCall: (mode: 'audio' | 'video', companyId: string, companyName: string) => void
+  startCall: (
+    mode: 'audio' | 'video',
+    companyId: string,
+    companyName: string,
+    toUserId?: string,
+  ) => void
 }
 
 type Phase = 'idle' | 'incoming' | 'active'
@@ -58,6 +63,7 @@ export const CallManager = forwardRef<
     const callIdRef = useRef('')
     const companyIdRef = useRef('')
     const phaseRef = useRef<Phase>('idle')
+    const callerIdRef = useRef('')
     const localVideoRef = useRef<HTMLVideoElement>(null)
     const seenCalls = useRef(new Set<string>())
 
@@ -195,7 +201,7 @@ export const CallManager = forwardRef<
     }, [])
 
     const startCall = useCallback(
-      async (m: 'audio' | 'video', cid: string, cname: string) => {
+      async (m: 'audio' | 'video', cid: string, cname: string, to?: string) => {
         if (phaseRef.current !== 'idle') return
         setError('')
         try {
@@ -211,7 +217,7 @@ export const CallManager = forwardRef<
         setMode(m)
         setPhase('active')
         setRemotes([])
-        await cloudSignal(cid, 'call-start', { call_id: id, mode: m }).catch(() => {})
+        await cloudSignal(cid, 'call-start', { call_id: id, mode: m }, to).catch(() => {})
       },
       [acquireMedia],
     )
@@ -234,8 +240,10 @@ export const CallManager = forwardRef<
         setMode(m)
         setPhase('active')
         setRemotes([])
-        /* сообщаем всем участникам — они пришлют offer */
-        await cloudSignal(cid, 'call-join', { call_id }).catch(() => {})
+        /* сообщаем участникам — они пришлют offer (личный звонок — только звонившему) */
+        await cloudSignal(cid, 'call-join', { call_id }, callerIdRef.current || undefined).catch(
+          () => {},
+        )
       },
       [acquireMedia],
     )
@@ -251,7 +259,9 @@ export const CallManager = forwardRef<
         switch (sig.kind) {
           case 'call-start': {
             if (phaseRef.current !== 'idle' || seenCalls.current.has(cid)) return
+            if (sig.to && sig.to !== user.id) return
             seenCalls.current.add(cid)
+            callerIdRef.current = sig.from
             setCallId(cid)
             setCompanyId(sig.company_id)
             setCallerName(sig.from_name)

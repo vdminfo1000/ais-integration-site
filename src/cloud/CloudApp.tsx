@@ -549,7 +549,9 @@ export function CloudApp() {
           user={user}
           company={activeCompany}
           onClose={() => setChatOpen(false)}
-          onStartCall={(mode, cid, cname) => callRef.current?.startCall(mode, cid, cname)}
+          onStartCall={(mode, cid, cname, to) =>
+            callRef.current?.startCall(mode, cid, cname, to)
+          }
         />
       )}
       <CallManager ref={callRef} user={user} onIncoming={setIncoming} />
@@ -568,7 +570,7 @@ function ChatWindow({
   user: CloudUser
   company: CloudCompany | null
   onClose: () => void
-  onStartCall: (m: 'audio' | 'video', cid: string, cname: string) => void
+  onStartCall: (m: 'audio' | 'video', cid: string, cname: string, to?: string) => void
 }) {
   const [min, setMin] = useState(false)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)

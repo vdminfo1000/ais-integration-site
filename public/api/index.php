@@ -231,6 +231,19 @@ function update_json(string $file, $fallback, callable $mutator) {
     return $result;
 }
 
+/* Проверка, что пользователь peer — контакт (есть общая среда компании) */
+function require_dm_peer(array $cu, string $peerId, array $cloudFile): array {
+    $peer = null;
+    foreach ($cloudFile['users'] as $u) {
+        if ($u['id'] === $peerId) { $peer = $u; break; }
+    }
+    if (!$peer) respond(404, ['error' => 'Пользователь не найден']);
+    if (!array_intersect($peer['companies'] ?? [], $cu['companies'] ?? [])) {
+        respond(403, ['error' => 'Нет общей среды с этим пользователем']);
+    }
+    return $peer;
+}
+
 /* Доступ пользователя облака к среде компании */
 function require_company_access(array $cu, string $companyId, array $companiesFile): void {
     $ok = false;
@@ -747,11 +760,30 @@ switch ($action) {
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
         $cid = (string)($_GET['company_id'] ?? '');
-        require_company_access($cu, $cid, $companiesFile);
         $members = [];
-        foreach ($cloudFile['users'] as $u) {
-            if (in_array($cid, $u['companies'] ?? [], true)) {
-                $members[] = ['id' => $u['id'], 'login' => $u['login'], 'name' => $u['name'] ?? $u['login'], 'position' => $u['position'] ?? ''];
+        if ($cid !== '') {
+            require_company_access($cu, $cid, $companiesFile);
+            foreach ($cloudFile['users'] as $u) {
+                if (in_array($cid, $u['companies'] ?? [], true)) {
+                    $members[] = ['id' => $u['id'], 'login' => $u['login'], 'name' => $u['name'] ?? $u['login'], 'position' => $u['position'] ?? ''];
+                }
+            }
+        } else {
+            /* контакты: все пользователи, с которыми есть общая среда компании */
+            $nameById = [];
+            foreach ($companiesFile['companies'] as $c) $nameById[$c['id']] = $c['name'];
+            $mine = $cu['companies'] ?? [];
+            foreach ($cloudFile['users'] as $u) {
+                if ($u['id'] === $cu['id']) continue;
+                $shared = array_values(array_intersect($u['companies'] ?? [], $mine));
+                if (!$shared) continue;
+                $members[] = [
+                    'id' => $u['id'],
+                    'login' => $u['login'],
+                    'name' => $u['name'] ?? $u['login'],
+                    'position' => $u['position'] ?? '',
+                    'companies' => array_map(fn($x) => $nameById[$x] ?? $x, $shared),
+                ];
             }
         }
         respond(200, ['members' => $members, 'me' => $cu['id']]);
@@ -761,12 +793,25 @@ switch ($action) {
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
         $cid = (string)($_GET['company_id'] ?? '');
-        require_company_access($cu, $cid, $companiesFile);
+        $to = (string)($_GET['to'] ?? '');
         $after = (int)($_GET['after'] ?? 0);
         $store = read_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []]);
         $out = [];
-        foreach ($store['list'] as $m) {
-            if ($m['company_id'] === $cid && $m['seq'] > $after) $out[] = $m;
+        if ($to !== '') {
+            /* личная переписка с контактом */
+            require_dm_peer($cu, $to, $cloudFile);
+            foreach ($store['list'] as $m) {
+                $mt = $m['to'] ?? '';
+                if ($m['seq'] > $after && $mt !== '' &&
+                    (($m['from'] === $cu['id'] && $mt === $to) || ($m['from'] === $to && $mt === $cu['id']))) {
+                    $out[] = $m;
+                }
+            }
+        } else {
+            require_company_access($cu, $cid, $companiesFile);
+            foreach ($store['list'] as $m) {
+                if ($m['company_id'] === $cid && $m['seq'] > $after && empty($m['to'])) $out[] = $m;
+            }
         }
         if (count($out) > 200) $out = array_slice($out, -200);
         respond(200, ['messages' => array_values($out), 'now' => $store['next']]);
@@ -782,12 +827,18 @@ switch ($action) {
         if ($isMultipart) {
             $cid = (string)($_POST['company_id'] ?? '');
             $text = trim((string)($_POST['text'] ?? ''));
+            $to = trim((string)($_POST['to'] ?? ''));
         } else {
             $in = body_json();
             $cid = (string)($in['company_id'] ?? '');
             $text = trim((string)($in['text'] ?? ''));
+            $to = trim((string)($in['to'] ?? ''));
         }
-        require_company_access($cu, $cid, $companiesFile);
+        if ($to !== '') {
+            require_dm_peer($cu, $to, $cloudFile);
+        } else {
+            require_company_access($cu, $cid, $companiesFile);
+        }
         if (mb_strlen($text) > 4000) respond(400, ['error' => 'Сообщение слишком длинное']);
 
         $fileMeta = null;
@@ -808,6 +859,7 @@ switch ($action) {
             $fileMeta = [
                 'id' => $fid,
                 'company_id' => $cid,
+                'to' => $to !== '' ? $to : null,
                 'from' => $cu['id'],
                 'name' => $origName,
                 'size' => (int)$f['size'],
@@ -821,7 +873,7 @@ switch ($action) {
 
         if ($text === '' && !$fileMeta) respond(400, ['error' => 'Пустое сообщение']);
 
-        $msg = update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($cid, $cu, $text, $fileMeta) {
+        $msg = update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($cid, $cu, $text, $fileMeta, $to) {
             $seq = $s['next']++;
             $m = [
                 'seq' => $seq,
@@ -831,6 +883,7 @@ switch ($action) {
                 'text' => $text,
                 'ts' => time(),
             ];
+            if ($to !== '') $m['to'] = $to;
             if ($fileMeta) {
                 $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size']];
             }
@@ -854,7 +907,13 @@ switch ($action) {
         if (!$meta || !is_file($UPLOAD_DIR . '/' . $meta['stored'])) {
             respond(404, ['error' => 'Файл не найден']);
         }
-        require_company_access($cu, $meta['company_id'], $companiesFile);
+        if (!empty($meta['to'])) {
+            if ($cu['id'] !== $meta['from'] && $cu['id'] !== $meta['to']) {
+                respond(403, ['error' => 'Нет доступа к файлу']);
+            }
+        } else {
+            require_company_access($cu, $meta['company_id'], $companiesFile);
+        }
         header('Content-Type: application/octet-stream');
         header('Content-Disposition: attachment; filename="' . rawurlencode($meta['name']) . '"');
         header('Content-Length: ' . filesize($UPLOAD_DIR . '/' . $meta['stored']));
