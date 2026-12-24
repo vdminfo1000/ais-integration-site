@@ -1,6 +1,17 @@
 import { useState } from 'react'
-import { Cloud, Menu, Phone, X } from 'lucide-react'
+import { Menu, Phone, X } from 'lucide-react'
 import { useContent } from '../data/ContentContext'
+
+/** Облако из трёх окружностей: большая по центру, меньшие по бокам. */
+function CloudMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <circle cx="6.8" cy="14.2" r="3.8" />
+      <circle cx="17.2" cy="14.2" r="3.8" />
+      <circle cx="12" cy="12.8" r="5.2" />
+    </svg>
+  )
+}
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -47,9 +58,9 @@ export function Navbar() {
             href="/cloud/"
             title="Рабочее пространство"
             aria-label="Вход в рабочее пространство"
-            className="gloss-btn-primary inline-flex h-8 w-8 items-center justify-center rounded-full"
+            className="gloss-pill-surface inline-flex h-8 w-8 items-center justify-center rounded-full text-[#0071E3] transition-all hover:-translate-y-0.5 hover:shadow-lg"
           >
-            <Cloud className="h-4 w-4" strokeWidth={2.2} />
+            <CloudMark className="h-[18px] w-[18px]" />
           </a>
         </div>
 
@@ -82,7 +93,7 @@ export function Navbar() {
               onClick={() => setMobileOpen(false)}
               className="mt-2 inline-flex items-center justify-center gap-2 rounded-full border border-black/10 px-4 py-2.5 text-sm font-semibold text-[#1D1D1F] hover:bg-[#F5F5F7]"
             >
-              <Cloud className="h-4 w-4 text-[#0071E3]" />
+              <CloudMark className="h-4 w-4 text-[#0071E3]" />
               <span>Рабочее пространство</span>
             </a>
             <a
