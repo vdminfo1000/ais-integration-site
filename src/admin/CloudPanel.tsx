@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   apiDeleteCloudCompany,
   apiDeleteCloudUser,
@@ -45,12 +45,164 @@ const emptyUser: UserForm = {
 
 const emptyCompany: CompanyForm = { id: '', inn: '', name: '' }
 
+function matches(c: CloudCompany, q: string): boolean {
+  const s = q.trim().toLowerCase()
+  if (!s) return true
+  return c.name.toLowerCase().includes(s) || c.inn.includes(s)
+}
+
+/* Мультивыбор компаний: строка поиска + выпадающий список + выбранные чипы */
+function CompanyMultiSelect({
+  companies,
+  selected,
+  onToggle,
+}: {
+  companies: CloudCompany[]
+  selected: string[]
+  onToggle: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [])
+
+  const options = companies.filter((c) => !selected.includes(c.id) && matches(c, query))
+  const selectedList = companies.filter((c) => selected.includes(c.id))
+
+  return (
+    <div ref={boxRef} className="relative">
+      <input
+        className={inputCls}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setOpen(true)
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="Поиск компании по названию или ИНН…"
+      />
+      {open && (
+        <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
+          {options.length === 0 && (
+            <div className="px-3.5 py-2.5 text-xs text-[#86868B]">
+              {companies.length === 0 ? 'Компаний нет — добавьте ниже' : 'Не найдено'}
+            </div>
+          )}
+          {options.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                onToggle(c.id)
+                setQuery('')
+              }}
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-[#F5F5F7]"
+            >
+              <span className="font-medium">{c.name}</span>
+              <span className="text-xs text-[#86868B]">ИНН {c.inn}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {selectedList.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {selectedList.map((c) => (
+            <span
+              key={c.id}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0071E3]/10 px-3 py-1 text-xs font-medium text-[#0071E3]"
+            >
+              {c.name}
+              <button
+                type="button"
+                onClick={() => onToggle(c.id)}
+                className="rounded-full leading-none text-[#0071E3]/60 transition-colors hover:text-[#0071E3]"
+                aria-label={`Убрать ${c.name}`}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* Поиск компании: строка + выпадающий список, выбор одной компании */
+function CompanySearch({
+  companies,
+  onPick,
+}: {
+  companies: CloudCompany[]
+  onPick: (c: CloudCompany | null) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [])
+
+  const options = query.trim() === '' ? companies : companies.filter((c) => matches(c, query))
+
+  return (
+    <div ref={boxRef} className="relative">
+      <input
+        className={inputCls}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setOpen(true)
+          if (e.target.value.trim() === '') onPick(null)
+        }}
+        onFocus={() => setOpen(true)}
+        placeholder="Поиск компании по названию или ИНН…"
+      />
+      {open && (
+        <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-black/10 bg-white shadow-lg">
+          {options.length === 0 && (
+            <div className="px-3.5 py-2.5 text-xs text-[#86868B]">Не найдено</div>
+          )}
+          {options.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                onPick(c)
+                setQuery(c.name)
+                setOpen(false)
+              }}
+              className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm transition-colors hover:bg-[#F5F5F7]"
+            >
+              <span className="font-medium">{c.name}</span>
+              <span className="text-xs text-[#86868B]">ИНН {c.inn}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function CloudPanel() {
   const [users, setUsers] = useState<CloudUser[]>([])
   const [allAreas, setAllAreas] = useState<string[]>([])
   const [companies, setCompanies] = useState<CloudCompany[]>([])
   const [userForm, setUserForm] = useState<UserForm>(emptyUser)
   const [companyForm, setCompanyForm] = useState<CompanyForm>(emptyCompany)
+  const [pickedCompany, setPickedCompany] = useState<CloudCompany | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [busyCompany, setBusyCompany] = useState(false)
@@ -61,6 +213,7 @@ export function CloudPanel() {
       setUsers(r.users)
       setAllAreas(r.allAreas)
       setCompanies(r.companies)
+      setPickedCompany((p) => (p ? (r.companies.find((c) => c.id === p.id) ?? null) : null))
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : 'Ошибка загрузки' })
     }
@@ -164,6 +317,7 @@ export function CloudPanel() {
       return
     try {
       await apiDeleteCloudCompany(c.id)
+      setPickedCompany(null)
       await load()
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : 'Ошибка' })
@@ -287,26 +441,11 @@ export function CloudPanel() {
           <span className="mb-2 block text-xs font-medium text-[#6E6E73]">
             Компании, к среде которых есть доступ
           </span>
-          {companies.length === 0 ? (
-            <p className="text-xs text-[#86868B]">
-              Сначала добавьте компанию в блоке ниже
-            </p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {companies.map((c) => (
-                <label key={c.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0071E3]"
-                    checked={userForm.companies.includes(c.id)}
-                    onChange={() => toggleCompany(c.id)}
-                  />
-                  {c.name}
-                  <span className="text-xs text-[#86868B]">ИНН {c.inn}</span>
-                </label>
-              ))}
-            </div>
-          )}
+          <CompanyMultiSelect
+            companies={companies}
+            selected={userForm.companies}
+            onToggle={toggleCompany}
+          />
         </div>
 
         <div className="mt-5">
@@ -355,56 +494,47 @@ export function CloudPanel() {
         Организации, чьи среды доступны в облачном пространстве
       </p>
 
-      <div className="mb-8 overflow-hidden rounded-2xl border border-black/10 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
-              <th className="px-4 py-3 font-medium">ИНН</th>
-              <th className="px-4 py-3 font-medium">Название</th>
-              <th className="px-4 py-3 font-medium">Пользователей</th>
-              <th className="px-4 py-3 font-medium"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {companies.length === 0 && (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-sm text-[#86868B]">
-                  Компаний пока нет — добавьте первую ниже
-                </td>
-              </tr>
-            )}
-            {companies.map((c) => (
-              <tr key={c.id} className="border-b border-black/5 last:border-0">
-                <td className="px-4 py-3 font-mono text-xs">{c.inn}</td>
-                <td className="px-4 py-3 font-medium">{c.name}</td>
-                <td className="px-4 py-3 text-xs text-[#6E6E73]">
-                  {users.filter((u) => u.companies.some((x) => x.id === c.id)).length ||
-                    '—'}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCompanyForm({ id: c.id, inn: c.inn, name: c.name })
-                      setMsg(null)
-                    }}
-                    className="mr-2 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
-                  >
-                    Изменить
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeCompany(c)}
-                    className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
-                  >
-                    Удалить
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mb-6 max-w-xl">
+        <CompanySearch companies={companies} onPick={setPickedCompany} />
       </div>
+
+      {pickedCompany && (
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/10 bg-white p-5">
+          <div>
+            <div className="text-sm font-semibold">{pickedCompany.name}</div>
+            <div className="mt-0.5 font-mono text-xs text-[#6E6E73]">
+              ИНН {pickedCompany.inn}
+            </div>
+            <div className="mt-1 text-xs text-[#86868B]">
+              Пользователей с доступом:{' '}
+              {users.filter((u) => u.companies.some((x) => x.id === pickedCompany.id)).length}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setCompanyForm({
+                  id: pickedCompany.id,
+                  inn: pickedCompany.inn,
+                  name: pickedCompany.name,
+                })
+                setMsg(null)
+              }}
+              className="rounded-lg bg-black/5 px-4 py-2 text-xs font-medium transition-colors hover:bg-black/10"
+            >
+              Изменить
+            </button>
+            <button
+              type="button"
+              onClick={() => removeCompany(pickedCompany)}
+              className="rounded-lg bg-red-50 px-4 py-2 text-xs font-medium text-red-600 transition-colors hover:bg-red-100"
+            >
+              Удалить
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-black/10 bg-white p-6">
         <h3 className="mb-4 text-base font-semibold">
