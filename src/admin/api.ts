@@ -107,15 +107,26 @@ export async function apiChangePassword(current: string, next: string) {
 
 /* ---------------- облачное рабочее пространство ---------------- */
 
+export interface CloudCompany {
+  id: string
+  inn: string
+  name: string
+}
+
 export interface CloudUser {
   id: string
   login: string
   name: string
   areas: string[]
+  companies: CloudCompany[]
 }
 
 export async function apiListCloudUsers() {
-  return request<{ users: CloudUser[]; allAreas: string[] }>('cloud_users')
+  return request<{
+    users: CloudUser[]
+    allAreas: string[]
+    companies: CloudCompany[]
+  }>('cloud_users')
 }
 
 export interface CloudUserPayload {
@@ -124,6 +135,7 @@ export interface CloudUserPayload {
   name?: string
   password?: string
   areas: string[]
+  companies: string[]
 }
 
 export async function apiSaveCloudUser(payload: CloudUserPayload) {
@@ -135,6 +147,26 @@ export async function apiSaveCloudUser(payload: CloudUserPayload) {
 
 export async function apiDeleteCloudUser(id: string) {
   await request('cloud_delete_user', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  })
+}
+
+export interface CloudCompanyPayload {
+  id?: string
+  inn: string
+  name: string
+}
+
+export async function apiSaveCloudCompany(payload: CloudCompanyPayload) {
+  await request('cloud_save_company', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function apiDeleteCloudCompany(id: string) {
+  await request('cloud_delete_company', {
     method: 'POST',
     body: JSON.stringify({ id }),
   })

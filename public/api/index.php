@@ -19,6 +19,7 @@ $DATA_DIR = dirname($DOCROOT, 2) . '/aisinfo-cms';    // .../data/aisinfo-cms (�
 $CONTENT_FILE = $DATA_DIR . '/content.json';
 $USERS_FILE   = $DATA_DIR . '/users.json';
 $CLOUD_USERS_FILE = $DATA_DIR . '/cloud_users.json';
+$CLOUD_COMPANIES_FILE = $DATA_DIR . '/cloud_companies.json';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
 
@@ -175,13 +176,32 @@ function current_cloud_user(array $cloudFile): ?array {
     return null;
 }
 
-function public_cloud_user(array $u): array {
+function public_cloud_user(array $u, array $companiesFile): array {
+    $byId = [];
+    foreach ($companiesFile['companies'] as $c) {
+        $byId[$c['id']] = $c;
+    }
+    $companies = [];
+    foreach (($u['companies'] ?? []) as $cid) {
+        if (isset($byId[$cid])) {
+            $companies[] = [
+                'id' => $cid,
+                'inn' => $byId[$cid]['inn'],
+                'name' => $byId[$cid]['name'],
+            ];
+        }
+    }
     return [
         'id' => $u['id'],
         'login' => $u['login'],
         'name' => $u['name'] ?? $u['login'],
         'areas' => array_values(array_intersect($u['areas'] ?? [], CLOUD_AREAS)),
+        'companies' => $companies,
     ];
+}
+
+function valid_inn(string $inn): bool {
+    return (bool) preg_match('/^(\d{10}|\d{12})$/', $inn);
 }
 
 /* ---------------- routing ---------------- */
@@ -190,6 +210,7 @@ $action = $_GET['action'] ?? '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $usersFile = read_json($USERS_FILE, ['users' => []]);
 $cloudFile = read_json($CLOUD_USERS_FILE, ['users' => []]);
+$companiesFile = read_json($CLOUD_COMPANIES_FILE, ['companies' => []]);
 
 switch ($action) {
 
@@ -449,7 +470,7 @@ switch ($action) {
         $_SESSION['cloud_uid'] = $found['id'];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
         respond(200, [
-            'user' => public_cloud_user($found),
+            'user' => public_cloud_user($found, $companiesFile),
             'csrf' => $_SESSION['csrf'],
         ]);
 
@@ -460,7 +481,7 @@ switch ($action) {
     case 'cloud_me':
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
-        respond(200, ['user' => public_cloud_user($cu), 'csrf' => $_SESSION['csrf']]);
+        respond(200, ['user' => public_cloud_user($cu, $companiesFile), 'csrf' => $_SESSION['csrf']]);
 
     case 'cloud_password':
         if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
@@ -492,8 +513,15 @@ switch ($action) {
         if (!$user) respond(401, ['error' => 'Не авторизован']);
         require_admin($user);
         respond(200, [
-            'users' => array_map('public_cloud_user', $cloudFile['users']),
+            'users' => array_map(
+                fn($u) => public_cloud_user($u, $companiesFile),
+                $cloudFile['users']
+            ),
             'allAreas' => CLOUD_AREAS,
+            'companies' => array_map(
+                fn($c) => ['id' => $c['id'], 'inn' => $c['inn'], 'name' => $c['name']],
+                $companiesFile['companies']
+            ),
         ]);
 
     case 'cloud_save_user':
@@ -511,6 +539,11 @@ switch ($action) {
         $areas = array_values(array_intersect(
             is_array($in['areas'] ?? null) ? $in['areas'] : [],
             CLOUD_AREAS
+        ));
+        $companyIds = array_column($companiesFile['companies'], 'id');
+        $companies = array_values(array_intersect(
+            is_array($in['companies'] ?? null) ? $in['companies'] : [],
+            $companyIds
         ));
 
         if (!valid_login($login)) {
@@ -534,6 +567,7 @@ switch ($action) {
                 'name' => $name !== '' ? $name : $login,
                 'hash' => password_hash($password, PASSWORD_DEFAULT),
                 'areas' => $areas,
+                'companies' => $companies,
                 'created' => time(),
             ];
         } else {
@@ -550,6 +584,7 @@ switch ($action) {
             $users[$idx]['login'] = $login;
             $users[$idx]['name'] = $name !== '' ? $name : $login;
             $users[$idx]['areas'] = $areas;
+            $users[$idx]['companies'] = $companies;
             if ($password !== '') {
                 if (strlen($password) < 8) {
                     respond(400, ['error' => 'Пароль минимум 8 символов']);
@@ -559,6 +594,86 @@ switch ($action) {
         }
         if (!write_json($CLOUD_USERS_FILE, $cloudFile)) {
             respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        respond(200, ['ok' => true]);
+
+    case 'cloud_save_company':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $user = current_user($usersFile);
+        if (!$user) respond(401, ['error' => 'Не авторизован']);
+        require_admin($user);
+        check_csrf();
+        $in = body_json();
+
+        $id = (string)($in['id'] ?? '');
+        $inn = trim((string)($in['inn'] ?? ''));
+        $name = trim((string)($in['name'] ?? ''));
+
+        if (!valid_inn($inn)) {
+            respond(400, ['error' => 'ИНН: 10 или 12 цифр']);
+        }
+        if ($name === '' || mb_strlen($name) > 200) {
+            respond(400, ['error' => 'Название обязательно (до 200 символов)']);
+        }
+
+        $companies = &$companiesFile['companies'];
+
+        if ($id === '') {
+            foreach ($companies as $c) {
+                if ((string)$c['inn'] === $inn) {
+                    respond(409, ['error' => 'Компания с таким ИНН уже есть']);
+                }
+            }
+            $companies[] = [
+                'id' => bin2hex(random_bytes(8)),
+                'inn' => $inn,
+                'name' => $name,
+                'created' => time(),
+            ];
+        } else {
+            $idx = null;
+            foreach ($companies as $i => $c) {
+                if ($c['id'] === $id) { $idx = $i; break; }
+            }
+            if ($idx === null) respond(404, ['error' => 'Компания не найдена']);
+            foreach ($companies as $c) {
+                if ($c['id'] !== $id && (string)$c['inn'] === $inn) {
+                    respond(409, ['error' => 'ИНН занят другой компанией']);
+                }
+            }
+            $companies[$idx]['inn'] = $inn;
+            $companies[$idx]['name'] = $name;
+        }
+        if (!write_json($CLOUD_COMPANIES_FILE, $companiesFile)) {
+            respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        respond(200, ['ok' => true]);
+
+    case 'cloud_delete_company':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $user = current_user($usersFile);
+        if (!$user) respond(401, ['error' => 'Не авторизован']);
+        require_admin($user);
+        check_csrf();
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $companiesFile['companies'] = array_values(array_filter(
+            $companiesFile['companies'], fn($c) => $c['id'] !== $id
+        ));
+        if (!write_json($CLOUD_COMPANIES_FILE, $companiesFile)) {
+            respond(500, ['error' => 'Не удалось сохранить']);
+        }
+        /* убираем компанию из доступов пользователей */
+        $changed = false;
+        foreach ($cloudFile['users'] as $i => $u) {
+            $list = array_values(array_filter($u['companies'] ?? [], fn($cid) => $cid !== $id));
+            if ($list !== ($u['companies'] ?? [])) {
+                $cloudFile['users'][$i]['companies'] = $list;
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            write_json($CLOUD_USERS_FILE, $cloudFile);
         }
         respond(200, ['ok' => true]);
 

@@ -1,8 +1,15 @@
+export interface CloudCompany {
+  id: string
+  inn: string
+  name: string
+}
+
 export interface CloudUser {
   id: string
   login: string
   name: string
   areas: string[]
+  companies: CloudCompany[]
 }
 
 let csrfToken = ''
