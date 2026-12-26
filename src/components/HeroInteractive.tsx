@@ -754,7 +754,7 @@ function SupplyTruck() {
     <g>
       {/* осевые линии подъездной дороги и внутриплощадочного проезда */}
       <line x1={-70} y1={312} x2={133} y2={415} stroke="rgba(255,255,255,0.10)" strokeWidth="1.4" strokeDasharray="9 8" />
-      <line x1={155} y1={402} x2={105} y2={370} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
+      <line x1={160} y1={395} x2={112} y2={356} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
       <g className="truck-run">
         {/* тень */}
         <ellipse cx={0} cy={9.5} rx={21} ry={4.6} fill="rgba(0,0,0,0.3)" />
