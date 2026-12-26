@@ -464,6 +464,21 @@
   animation: scanPulse 2.2s ease-in-out infinite;
 }
 
+/* Патрулирование собаки-робота вдоль левой части этажа */
+@keyframes dogPatrol {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-50px, 25px);
+  }
+}
+
+.dog-patrol {
+  animation: dogPatrol 9s ease-in-out infinite;
+}
+
 /* Мигающая кнопка при входящем звонке (синий ↔ красный) */
 @keyframes callBlink {
   0%,

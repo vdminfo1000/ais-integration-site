@@ -744,8 +744,8 @@ function Checkpoint({ hot }: { hot?: boolean }) {
 }
 
 /** Бионическая собака-робот со сканирующим лучом. */
-function RoboDog({ x, y, beam, s = 1, hot }: { x: number; y: number; beam: [P, P]; s?: number; hot?: boolean }) {
-  const hx = x + 9 * s
+function RoboDog({ x, y, beam, s = 1, hot, flip, sweep }: { x: number; y: number; beam: [P, P]; s?: number; hot?: boolean; flip?: boolean; sweep?: number }) {
+  const hx = x + (flip ? -9 : 9) * s
   const hy = y - 10 * s
   const bx = (beam[0][0] + beam[1][0]) / 2
   const by = (beam[0][1] + beam[1][1]) / 2
@@ -753,17 +753,28 @@ function RoboDog({ x, y, beam, s = 1, hot }: { x: number; y: number; beam: [P, P
     <g>
       {hot && (
         <>
-          {/* сканирующий луч */}
-          <polygon points={pts([[hx, hy], beam[0], beam[1]])} fill="rgba(255,69,58,0.2)" className="scan-pulse" />
-          <line x1={hx} y1={hy} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-          <line x1={hx} y1={hy} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-          {/* кольцо в точке сканирования */}
-          <ellipse cx={bx} cy={by} rx={8} ry={4.5} fill="none" stroke="rgba(255,140,130,0.75)" strokeWidth="1" className="animate-soft-pulse" />
+          {/* сканирующий луч с качанием по стене */}
+          <g>
+            {sweep ? (
+              <animateTransform
+                attributeName="transform"
+                type="rotate"
+                values={`${-sweep} ${hx} ${hy}; ${sweep} ${hx} ${hy}; ${-sweep} ${hx} ${hy}`}
+                dur="6s"
+                repeatCount="indefinite"
+              />
+            ) : null}
+            <polygon points={pts([[hx, hy], beam[0], beam[1]])} fill="rgba(255,69,58,0.2)" className="scan-pulse" />
+            <line x1={hx} y1={hy} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+            <line x1={hx} y1={hy} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+            {/* кольцо в точке сканирования */}
+            <ellipse cx={bx} cy={by} rx={8} ry={4.5} fill="none" stroke="rgba(255,140,130,0.75)" strokeWidth="1" className="animate-soft-pulse" />
+          </g>
           {/* подсветка ИИ-контроля */}
           <circle cx={x} cy={y - 8 * s} r={15 * s} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
         </>
       )}
-      <g transform={`translate(${x} ${y}) scale(${s})`} opacity={hot ? 1 : 0.3} className="transition-opacity duration-500">
+      <g transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`} opacity={hot ? 1 : 0.3} className="transition-opacity duration-500">
         {/* лапы */}
         {[-7.5, -3.5, 4.5, 7.5].map((lx) => (
           <polyline
@@ -1192,8 +1203,10 @@ export function HeroInteractive() {
                         <Checkpoint hot={showSkud} />
                         {/* бионическая собака снаружи — сканирует фасад */}
                         <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} s={1.45} hot={showAI} />
-                        {/* бионическая собака внутри — сканирует помещения 4-го этажа */}
-                        <RoboDog x={267} y={141} beam={[[307.8, 173], [320.2, 163]]} s={1.45} hot={showAI} />
+                        {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, сканирует стену */}
+                        <g className="dog-patrol">
+                          <RoboDog x={267} y={141} beam={[[254.8, 95.2], [239.2, 98.8]]} s={1.45} hot={showAI} flip sweep={18} />
+                        </g>
                         {/* квадрокоптер — сканирует здание сверху */}
                         <Drone hot={showAI} />
                       </g>
