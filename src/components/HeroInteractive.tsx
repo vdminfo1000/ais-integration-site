@@ -1172,7 +1172,7 @@ export function HeroInteractive() {
               <div className="lg:col-span-7">
                 <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-transparent p-4 sm:p-6">
                   <svg
-                    viewBox="0 0 620 480"
+                    viewBox="0 -56 620 536"
                     className="mx-auto h-72 w-full sm:h-[26rem]"
                     fill="none"
                     role="img"
@@ -1411,18 +1411,18 @@ export function HeroInteractive() {
                     {activeId === 'design' && (
                       <g>
                         {['Коллизии', 'ИИ нормконтроль', 'Смета', 'Экспертиза'].map((label, i) => {
-                          const ly = 16 + i * 24
+                          const ly = -32 + i * 24
                           return (
                             <g key={label} className="design-label" style={{ animationDelay: `${0.25 + i * 0.7}s` }}>
                               {/* стеклянная кнопка */}
-                              <rect x={10} y={ly - 10} width={146} height={20} rx={10} fill="rgba(12,20,34,0.85)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
-                              <rect x={12.5} y={ly - 8.3} width={141} height={7.5} rx={4.5} fill="rgba(255,255,255,0.1)" />
-                              <line x1={17} y1={ly - 9.5} x2={149} y2={ly - 9.5} stroke="rgba(255,255,255,0.32)" strokeWidth="0.7" />
+                              <rect x={2} y={ly - 10} width={146} height={20} rx={10} fill="rgba(12,20,34,0.85)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+                              <rect x={4.5} y={ly - 8.3} width={141} height={7.5} rx={4.5} fill="rgba(255,255,255,0.1)" />
+                              <line x1={9} y1={ly - 9.5} x2={141} y2={ly - 9.5} stroke="rgba(255,255,255,0.32)" strokeWidth="0.7" />
                               {/* круг галочки */}
-                              <circle cx={24} cy={ly} r={7} fill="rgba(48,209,88,0.14)" stroke="rgba(48,209,88,0.7)" strokeWidth="1.1" />
+                              <circle cx={18} cy={ly} r={7} fill="rgba(48,209,88,0.14)" stroke="rgba(48,209,88,0.7)" strokeWidth="1.1" />
                               <path
                                 className="design-check"
-                                d={`M20.2 ${ly} l3 3.2 l5.4 -6.2`}
+                                d={`M14.2 ${ly} l3 3.2 l5.4 -6.2`}
                                 stroke="#30D158"
                                 strokeWidth="2"
                                 strokeLinecap="round"
@@ -1431,7 +1431,7 @@ export function HeroInteractive() {
                                 style={{ animationDelay: `${0.55 + i * 0.7}s` }}
                               />
                               <text
-                                x={37}
+                                x={31}
                                 y={ly + 4}
                                 fontSize="11.5"
                                 fontWeight="600"
