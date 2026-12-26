@@ -679,11 +679,16 @@ function FenceCamera({ gx, gy, aim, hot }: { gx: number; gy: number; aim: P; hot
           [x + ux * d - uy * sp, top + 4 + uy * d + ux * sp],
           [x + ux * d + uy * sp, top + 4 + uy * d - ux * sp],
         ])}
-        fill={hot ? 'rgba(90,200,250,0.16)' : 'rgba(90,200,250,0.07)'}
+        fill={hot ? 'rgba(90,200,250,0.30)' : 'rgba(90,200,250,0.07)'}
+        stroke={hot ? 'rgba(90,200,250,0.55)' : 'none'}
+        strokeWidth={hot ? 0.7 : 0}
       />
       <line x1={x} y1={y - 6} x2={x} y2={top} stroke="rgba(168,182,205,0.6)" strokeWidth="1.6" />
       {hot && (
-        <circle cx={x} cy={top + 2} r={8.5} fill="none" stroke="rgba(48,209,88,0.75)" strokeWidth="1.1" className="animate-soft-pulse" />
+        <>
+          <circle cx={x} cy={top + 2} r={6} fill="rgba(48,209,88,0.3)" className="animate-soft-pulse" />
+          <circle cx={x} cy={top + 2} r={10.5} fill="none" stroke="rgba(48,209,88,0.95)" strokeWidth="1.7" className="animate-soft-pulse" />
+        </>
       )}
       <g transform={`translate(${x} ${top}) rotate(${deg.toFixed(1)})`}>
         <rect x={-3} y={-2.6} width={9} height={5.2} rx={1.4} fill="#0B1524" stroke="rgba(200,220,245,0.5)" strokeWidth="0.9" />
@@ -740,8 +745,8 @@ function Checkpoint({ hot, open }: { hot?: boolean; open?: boolean }) {
       {/* подсветка СКУД */}
       {hot && (
         <>
-          <circle cx={bio[0]} cy={bio[1] - 21.5} r={7.5} fill="none" stroke="rgba(48,209,88,0.75)" strokeWidth="1" className="animate-soft-pulse" />
-          <ellipse cx={204} cy={390} rx={17} ry={7} fill="none" stroke="rgba(48,209,88,0.55)" strokeWidth="1" strokeDasharray="4 3" className="animate-soft-pulse" />
+          <circle cx={bio[0]} cy={bio[1] - 21.5} r={7.5} fill="none" stroke="rgba(48,209,88,0.9)" strokeWidth="1.4" className="animate-soft-pulse" />
+          <ellipse cx={204} cy={390} rx={17} ry={7} fill="none" stroke="rgba(48,209,88,0.7)" strokeWidth="1.3" strokeDasharray="4 3" className="animate-soft-pulse" />
         </>
       )}
     </g>
@@ -1178,6 +1183,10 @@ export function HeroInteractive() {
                         <stop offset="0%" stopColor="#2997FF" stopOpacity="0.32" />
                         <stop offset="100%" stopColor="#5AC8FA" stopOpacity="0.06" />
                       </linearGradient>
+                      <linearGradient id="planeSite" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#2997FF" stopOpacity="0.14" />
+                        <stop offset="100%" stopColor="#5AC8FA" stopOpacity="0.03" />
+                      </linearGradient>
                       <linearGradient id="planeGlass" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.14" />
                         <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.02" />
@@ -1255,7 +1264,7 @@ export function HeroInteractive() {
                     >
                       <Slab
                         level={0}
-                        topFill={activeId === 'build' ? 'url(#planeBlue)' : 'url(#planeGlass)'}
+                        topFill={activeId === 'build' ? 'url(#planeSite)' : 'url(#planeGlass)'}
                         topStroke={activeId === 'build' ? '#5AC8FA' : 'rgba(255,255,255,0.26)'}
                       />
                       <Core />
@@ -1273,10 +1282,10 @@ export function HeroInteractive() {
                                 ? activeId === 'operate'
                                   ? 'url(#planeGreen)'
                                   : activeId === 'build'
-                                    ? 'rgba(255,159,10,0.10)'
+                                    ? 'rgba(255,159,10,0.05)'
                                     : 'url(#planeGlass)'
                                 : activeId === 'build'
-                                  ? 'url(#planeBlue)'
+                                  ? 'url(#planeSite)'
                                   : activeId === 'design' && lv + 1 === FLOORS - 1
                                     ? 'url(#planeBlue)'
                                     : 'url(#planeGlass)'
