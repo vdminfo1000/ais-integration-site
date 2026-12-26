@@ -1140,7 +1140,7 @@ export function HeroInteractive() {
               </div>
 
               <div
-                className="inline-flex rounded-full bg-white/[0.08] p-1 backdrop-blur-md"
+                className="flex max-w-full flex-wrap justify-center rounded-full bg-white/[0.08] p-1 backdrop-blur-md"
                 role="tablist"
                 aria-label="Этапы жизненного цикла объекта"
               >
@@ -1153,7 +1153,7 @@ export function HeroInteractive() {
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => setActiveId(stage.id)}
-                      className={`rounded-full px-4 py-1.5 text-xs font-medium transition-all sm:text-[13px] ${
+                      className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all sm:px-4 sm:text-[13px] ${
                         isActive
                           ? 'bg-white text-[#1D1D1F] shadow-sm'
                           : 'text-white/70 hover:text-white'
@@ -1172,7 +1172,7 @@ export function HeroInteractive() {
               <div className="lg:col-span-7">
                 <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-transparent p-4 sm:p-6">
                   <svg
-                    viewBox="0 -56 620 536"
+                    viewBox="0 0 620 480"
                     className="mx-auto h-72 w-full sm:h-[26rem]"
                     fill="none"
                     role="img"
@@ -1411,7 +1411,7 @@ export function HeroInteractive() {
                     {activeId === 'design' && (
                       <g>
                         {['Коллизии', 'ИИ нормконтроль', 'Смета', 'Экспертиза'].map((label, i) => {
-                          const ly = -32 + i * 24
+                          const ly = 11 + i * 24
                           return (
                             <g key={label} className="design-label" style={{ animationDelay: `${0.25 + i * 0.7}s` }}>
                               {/* стеклянная кнопка */}
