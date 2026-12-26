@@ -694,8 +694,8 @@ function FenceCamera({ gx, gy, aim, hot }: { gx: number; gy: number; aim: P; hot
   )
 }
 
-/** КПП: будка охраны, поднятый шлагбаум и стойка биометрического доступа. */
-function Checkpoint({ hot }: { hot?: boolean }) {
+/** КПП: будка охраны, шлагбаум и стойка биометрического доступа. */
+function Checkpoint({ hot, open }: { hot?: boolean; open?: boolean }) {
   const lv = -0.4
   const h = 0.34
   const b1 = iso(3.67, 6.15, lv)
@@ -711,7 +711,7 @@ function Checkpoint({ hot }: { hot?: boolean }) {
   const wB2 = lerp(lerp(b1, b2, 0.8), wB, 0.62)
   const post = iso(2.92, 6.6, lv)
   const bio = iso(2.02, 6.8, lv)
-  const armEnd: P = [post[0] - 15.5, post[1] - 13 - 26]
+  const armEnd: P = [post[0] - 36.5, post[1] - 13]
   return (
     <g>
       {/* будка охраны */}
@@ -722,10 +722,15 @@ function Checkpoint({ hot }: { hot?: boolean }) {
       <text x={195} y={376} fontSize="7" fill="rgba(255,255,255,0.55)" fontFamily="ui-monospace, monospace" textAnchor="middle" letterSpacing="1.5">
         КПП
       </text>
-      {/* шлагбаум — поднят */}
+      {/* шлагбаум — открывается при въезде фургона */}
       <line x1={post[0]} y1={post[1]} x2={post[0]} y2={post[1] - 13} stroke="rgba(168,182,205,0.7)" strokeWidth="1.8" />
-      <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="rgba(230,235,245,0.85)" strokeWidth="2.6" strokeLinecap="round" />
-      <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="#FF453A" strokeWidth="2.6" strokeLinecap="round" strokeDasharray="5 6" />
+      <g
+        className={open ? 'barrier-arm' : undefined}
+        style={{ transformOrigin: `${post[0]}px ${post[1] - 13}px` }}
+      >
+        <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="rgba(230,235,245,0.85)" strokeWidth="2.6" strokeLinecap="round" />
+        <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="#FF453A" strokeWidth="2.6" strokeLinecap="round" strokeDasharray="5 6" />
+      </g>
       {/* стойка биометрического доступа */}
       <line x1={bio[0]} y1={bio[1]} x2={bio[0]} y2={bio[1] - 17} stroke="rgba(168,182,205,0.65)" strokeWidth="1.8" />
       <rect x={bio[0] - 3.5} y={bio[1] - 27} width={7} height={11} rx={1.6} fill="#0B1524" stroke="rgba(200,220,245,0.55)" strokeWidth="0.9" />
@@ -749,7 +754,7 @@ function SupplyTruck() {
     <g>
       {/* осевые линии подъездной дороги и внутриплощадочного проезда */}
       <line x1={-70} y1={312} x2={133} y2={415} stroke="rgba(255,255,255,0.10)" strokeWidth="1.4" strokeDasharray="9 8" />
-      <line x1={150} y1={405} x2={190} y2={378} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
+      <line x1={155} y1={402} x2={105} y2={370} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
       <g className="truck-run">
         {/* тень */}
         <ellipse cx={0} cy={7} rx={21} ry={4.8} fill="rgba(0,0,0,0.3)" />
@@ -833,16 +838,25 @@ function Drone({ hot }: { hot?: boolean }) {
     <g>
       {hot && (
         <>
-          {/* зона сканирования кровли */}
-          <polygon
-            points={pts([[cx - 6, cy + 13], [352, 132], [432, 132], [cx + 6, cy + 13]])}
-            fill="rgba(255,69,58,0.18)"
-            className="scan-pulse"
-          />
-          <line x1={cx - 6} y1={cy + 13} x2={352} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-          <line x1={cx + 6} y1={cy + 13} x2={432} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-          <ellipse cx={392} cy={132} rx={40} ry={12} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
-          <ellipse cx={392} cy={132} rx={16} ry={5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+          {/* зона сканирования кровли с качанием */}
+          <g>
+            <animateTransform
+              attributeName="transform"
+              type="rotate"
+              values={`-9 ${cx} ${cy + 13}; 9 ${cx} ${cy + 13}; -9 ${cx} ${cy + 13}`}
+              dur="7s"
+              repeatCount="indefinite"
+            />
+            <polygon
+              points={pts([[cx - 6, cy + 13], [352, 132], [432, 132], [cx + 6, cy + 13]])}
+              fill="rgba(255,69,58,0.18)"
+              className="scan-pulse"
+            />
+            <line x1={cx - 6} y1={cy + 13} x2={352} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+            <line x1={cx + 6} y1={cy + 13} x2={432} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+            <ellipse cx={392} cy={132} rx={40} ry={12} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
+            <ellipse cx={392} cy={132} rx={16} ry={5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+          </g>
           {/* подсветка ИИ-контроля */}
           <circle cx={cx} cy={cy} r={22} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
         </>
@@ -1228,11 +1242,11 @@ export function HeroInteractive() {
                         <FenceCamera gx={-0.7} gy={6.7} aim={[240, 330]} hot={showSkud} />
                         <FenceCamera gx={5.7} gy={2.2} aim={[380, 300]} hot={showSkud} />
                         <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} hot={showSkud} />
-                        <Checkpoint hot={showSkud} />
+                        <Checkpoint hot={showSkud} open={showSupply} />
                         {/* фургон снабжения — въезжает через ворота и выезжает */}
                         {showSupply && <SupplyTruck />}
-                        {/* бионическая собака снаружи — сканирует фасад */}
-                        <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} s={1.45} hot={showAI} />
+                        {/* бионическая собака снаружи — сканирует фасад широким лучом вниз-вверх */}
+                        <RoboDog x={284.8} y={392} beam={[[339.8, 360.5], [323.4, 340.3]]} s={1.45} hot={showAI} sweep={22} />
                         {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, сканирует стену */}
                         <g className="dog-patrol">
                           <RoboDog x={267} y={141} beam={[[254.8, 95.2], [239.2, 98.8]]} s={1.45} hot={showAI} flip sweep={18} />

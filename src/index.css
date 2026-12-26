@@ -479,7 +479,7 @@
   animation: dogPatrol 9s ease-in-out infinite;
 }
 
-/* Фургон снабжения: заезд через КПП, разгрузка, выезд */
+/* Фургон снабжения: заезд через КПП, движение влево вдоль забора, разгрузка, выезд */
 @keyframes truckRun {
   0% {
     transform: translate(-70px, 312px) rotate(27deg);
@@ -493,18 +493,21 @@
     opacity: 1;
   }
   27% {
-    transform: translate(163px, 398px) rotate(-28deg);
+    transform: translate(158px, 401px) rotate(-110deg);
   }
-  34% {
-    transform: translate(186px, 382px) rotate(-28deg);
+  35% {
+    transform: translate(108px, 371px) rotate(-153deg);
   }
-  50% {
-    transform: translate(186px, 382px) rotate(-28deg);
+  38% {
+    transform: translate(106px, 370px) rotate(-153deg);
   }
-  58% {
-    transform: translate(160px, 398px) rotate(-28deg);
+  52% {
+    transform: translate(106px, 370px) rotate(-153deg);
   }
-  65% {
+  60% {
+    transform: translate(160px, 399px) rotate(27deg);
+  }
+  67% {
     transform: translate(133px, 415px) rotate(27deg);
   }
   85% {
@@ -524,6 +527,27 @@
   transform-box: view-box;
   transform-origin: 0 0;
   animation: truckRun 14s linear infinite;
+}
+
+/* Шлагбаум КПП: открывается на въезд и выезд фургона */
+@keyframes barrierArm {
+  0%,
+  15% {
+    transform: rotate(0deg);
+  }
+  21%,
+  62% {
+    transform: rotate(80deg);
+  }
+  69%,
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.barrier-arm {
+  transform-box: view-box;
+  animation: barrierArm 14s linear infinite;
 }
 
 /* Мигающая кнопка при входящем звонке (синий ↔ красный) */
