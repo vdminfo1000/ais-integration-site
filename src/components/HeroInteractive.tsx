@@ -759,13 +759,12 @@ const TRUCK_ROUTE: [number, number, number, number][] = [
   [0.33, 0.9, 6.25, -170],
   [0.35, 0.8, 6.25, -170],
   [0.49, 0.8, 6.25, -170],
-  [0.55, 1.7, 6.1, -170],
-  [0.6, 2.5, 6.5, -170],
-  [0.64, 2.7, 7.4, -190],
-  [0.68, 3.1, 7.9, -250],
-  [0.72, 3.8, 8.2, -310],
-  [0.78, 5.2, 8.4, -350],
-  [0.85, 8.5, 8.8, -355],
+  [0.56, 2.0, 6.1, -170],
+  [0.62, 2.55, 7.1, -170],
+  [0.66, 2.4, 7.6, -178],
+  [0.72, 1.4, 7.7, -182],
+  [0.8, -0.8, 7.6, -181],
+  [0.88, -2.8, 7.5, -180],
   [1.0, -2.6, 7.5, -360],
 ]
 
@@ -808,14 +807,22 @@ function SupplyTruck() {
       const cos = Math.cos(yaw)
       const sin = Math.sin(yaw)
 
-      const op = ft < 0.05 ? ft / 0.05 : ft > 0.85 ? Math.max(0, 1 - (ft - 0.85) / 0.04) : 1
+      const op = ft < 0.05 ? ft / 0.05 : ft > 0.86 ? Math.max(0, 1 - (ft - 0.86) / 0.04) : 1
       g.setAttribute('opacity', op.toFixed(3))
       const [scx, scy] = iso(gx, gy, L0 - 0.05)
       shadow.setAttribute('cx', scx.toFixed(1))
       shadow.setAttribute('cy', scy.toFixed(1))
 
       const faces: Face[] = []
-      const box = (bcx: number, hl: number, hw: number, h: number, base: [number, number, number], top: string) => {
+      interface Panel {
+        k: number
+        u0: number
+        u1: number
+        v0: number
+        v1: number
+        fill: string
+      }
+      const box = (bcx: number, hl: number, hw: number, h: number, base: [number, number, number], top: string, panels: Panel[] = []) => {
         const lc: P[] = [
           [bcx + hl, hw],
           [bcx + hl, -hw],
@@ -837,16 +844,40 @@ function SupplyTruck() {
           const nY = ny / nl
           if (nX + nY <= 0.05) continue // грань отвернута от камеры
           const shade = 0.66 + 0.34 * Math.max(0, (nX - nY) / Math.SQRT2)
+          const depth = gx + gy + mx * cos - my * sin + (mx * sin + my * cos) + k * 0.001
+          const p0 = bp[k]
+          const p1 = bp[(k + 1) % 4]
+          const p2 = tp[(k + 1) % 4]
+          const p3 = tp[k]
           faces.push({
-            points: [bp[k], bp[(k + 1) % 4], tp[(k + 1) % 4], tp[k]],
+            points: [p0, p1, p2, p3],
             fill: `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`,
-            depth: gx + gy + mx * cos - my * sin + (mx * sin + my * cos) + k * 0.001,
+            depth,
           })
+          // декали на грани: билинейная вставка (u — вдоль низа, v — вверх)
+          for (const pn of panels) {
+            if (pn.k !== k) continue
+            const uv = (u: number, v: number): P => lerp(lerp(p0, p1, u), lerp(p3, p2, u), v)
+            faces.push({
+              points: [uv(pn.u0, pn.v0), uv(pn.u1, pn.v0), uv(pn.u1, pn.v1), uv(pn.u0, pn.v1)],
+              fill: pn.fill,
+              depth: depth + 0.002,
+            })
+          }
         }
         faces.push({ points: tp, fill: top, depth: gx + gy + 10 }) // крыша поверх граней
       }
-      box(-0.14, 0.34, 0.24, 0.5, [39, 64, 95], 'rgb(52,82,120)') // фургон
-      box(0.36, 0.16, 0.22, 0.3, [27, 46, 74], 'rgb(70,110,150)') // кабина ниже
+      box(-0.14, 0.34, 0.24, 0.5, [39, 64, 95], 'rgb(52,82,120)', [
+        { k: 1, u0: 0.06, u1: 0.94, v0: 0.42, v1: 0.6, fill: 'rgba(90,200,250,0.28)' }, // полоса на борту
+        { k: 3, u0: 0.06, u1: 0.94, v0: 0.42, v1: 0.6, fill: 'rgba(90,200,250,0.28)' },
+        { k: 2, u0: 0.15, u1: 0.85, v0: 0.15, v1: 0.9, fill: 'rgba(10,18,30,0.22)' }, // задние двери
+      ])
+      box(0.36, 0.16, 0.22, 0.3, [27, 46, 74], 'rgb(70,110,150)', [
+        { k: 0, u0: 0.12, u1: 0.88, v0: 0.5, v1: 0.95, fill: 'rgba(150,210,255,0.6)' }, // лобовое стекло
+        { k: 0, u0: 0.08, u1: 0.92, v0: 0.02, v1: 0.3, fill: 'rgba(10,18,30,0.5)' }, // бампер/решётка
+        { k: 1, u0: 0.15, u1: 0.8, v0: 0.55, v1: 0.9, fill: 'rgba(150,210,255,0.45)' }, // боковое стекло
+        { k: 3, u0: 0.15, u1: 0.8, v0: 0.55, v1: 0.9, fill: 'rgba(150,210,255,0.45)' },
+      ])
 
       faces.sort((a, b) => a.depth - b.depth)
       faces.forEach((face, fi) => {
@@ -901,7 +932,7 @@ function SupplyTruck() {
       <g ref={gRef} opacity={0}>
         <ellipse data-k="sh" cx={0} cy={0} rx={20} ry={5.5} fill="rgba(0,0,0,0.3)" />
         {[0, 1, 2, 3].map((i) => (
-          <ellipse key={i} data-wh={i} rx={3.4} ry={1.9} fill="#0B1524" stroke="rgba(180,200,230,0.4)" strokeWidth="0.6" />
+          <ellipse key={i} data-wh={i} rx={4} ry={2.2} fill="#0B1524" stroke="rgba(180,200,230,0.5)" strokeWidth="0.7" />
         ))}
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
           <polygon key={i} data-fc={i} points="" stroke="rgba(195,218,248,0.5)" strokeWidth="0.7" strokeLinejoin="round" />
@@ -1232,7 +1263,9 @@ export function HeroInteractive() {
                         <g key={lv}>
                           <Partitions level={lv} />
                           <Columns level={lv} dashed={lv === FLOORS - 1 && activeId === 'build'} />
-                          <GlassEdges level={lv} x0={0} y0={0} x1={GX} y1={GY} doorAt={lv === 0 ? 8 : undefined} />
+                          {activeId !== 'build' && (
+                            <GlassEdges level={lv} x0={0} y0={0} x1={GX} y1={GY} doorAt={lv === 0 ? 8 : undefined} />
+                          )}
                           <Slab
                             level={lv + 1}
                             topFill={
@@ -1297,7 +1330,7 @@ export function HeroInteractive() {
                         )
                       })()}
                       <Columns level={0} x0={1} y0={4} x1={3} y1={6} />
-                      <GlassEdges level={0} x0={1} y0={4} x1={3} y1={6} doorAt={1} />
+                      {activeId !== 'build' && <GlassEdges level={0} x0={1} y0={4} x1={3} y1={6} doorAt={1} />}
                       <Slab level={1} x0={1} y0={4} x1={3} y1={6} topFill="url(#planeGlass)" topStroke="rgba(255,255,255,0.32)" />
                       <Parapet x0={1} y0={4} x1={3} y1={6} lv={1} />
 
