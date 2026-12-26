@@ -1298,47 +1298,85 @@ function RoboDog({
 function Drone({ hot }: { hot?: boolean }) {
   const cx = 390
   const cy = 50
+  const gRef = useRef<SVGGElement>(null)
+  const hotRef = useRef(hot)
+  hotRef.current = hot
+
+  useEffect(() => {
+    const g = gRef.current
+    if (!g) return
+    const wedge = g.querySelector('[data-dw]') as SVGPolygonElement
+    const [l1, l2, lc] = [...g.querySelectorAll('[data-dl]')] as SVGLineElement[]
+    const ring = g.querySelector('[data-dr]') as SVGEllipseElement
+    const spot = g.querySelector('[data-ds]') as SVGEllipseElement
+    const apex: P = [cx, cy + 13]
+    const t0 = performance.now()
+    let raf = 0
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame)
+      const show = !!hotRef.current
+      ;[wedge, l1, l2, lc, ring, spot].forEach((el) => el.setAttribute('display', show ? '' : 'none'))
+      if (!show) return
+      // зигзаг-развёртка пятна по правой половине крыши (gx 2.5–4.85, gy 0.3–3.7)
+      const T = 9000
+      const ROWS = 6
+      const s = (((now - t0) / T) % 1 + 1) % 1
+      const row = Math.floor(s * ROWS)
+      const u = s * ROWS - row
+      const back = row % 2 === 1
+      const gx = 2.55 + 2.3 * (back ? 1 - u : u)
+      const gy = 0.3 + ((row + 0.5) / ROWS) * 3.4
+      const p = iso(gx, gy, FLOORS)
+      const dx = p[0] - apex[0]
+      const dy = p[1] - apex[1]
+      const len = Math.hypot(dx, dy) || 1
+      const px = (-dy / len) * 8
+      const py = (dx / len) * 8
+      const a: P = [p[0] + px, p[1] + py]
+      const b: P = [p[0] - px, p[1] - py]
+      wedge.setAttribute('points', pts([apex, a, b]))
+      l1.setAttribute('x2', a[0].toFixed(1))
+      l1.setAttribute('y2', a[1].toFixed(1))
+      l2.setAttribute('x2', b[0].toFixed(1))
+      l2.setAttribute('y2', b[1].toFixed(1))
+      lc.setAttribute('x2', p[0].toFixed(1))
+      lc.setAttribute('y2', p[1].toFixed(1))
+      ring.setAttribute('cx', p[0].toFixed(1))
+      ring.setAttribute('cy', p[1].toFixed(1))
+      spot.setAttribute('cx', p[0].toFixed(1))
+      spot.setAttribute('cy', p[1].toFixed(1))
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
   return (
     <g>
+      {/* луч сканирует правую половину крыши: пятно ездит зигзагом по плоскости кровли, луч мерцает */}
+      <clipPath id="droneRoofClip">
+        <polygon points={pts([iso(0, 0, FLOORS), iso(GX, 0, FLOORS), iso(GX, GY, FLOORS), iso(0, GY, FLOORS)])} />
+        <circle cx={cx} cy={cy + 13} r={14} />
+      </clipPath>
+      <g clipPath="url(#droneRoofClip)">
+        <g ref={gRef}>
+          <animate
+            attributeName="opacity"
+            values="1;0.1;1"
+            keyTimes="0;0.45;1"
+            calcMode="discrete"
+            dur="0.32s"
+            repeatCount="indefinite"
+          />
+          <polygon data-dw fill="rgba(255,69,58,0.16)" />
+          <line data-dl x1={cx} y1={cy + 13} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+          <line data-dl x1={cx} y1={cy + 13} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+          <line data-dl x1={cx} y1={cy + 13} stroke="rgba(255,170,160,0.9)" strokeWidth="1.1" strokeDasharray="3 5" className="mep-flow" />
+          <ellipse data-dr rx={15} ry={5} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
+          <ellipse data-ds rx={8} ry={3} fill="rgba(255,69,58,0.4)" />
+        </g>
+      </g>
       {hot && (
         <>
-          {/* веер луча обметает правую часть крыши и обрезан её контуром, луч мерцает */}
-          <clipPath id="droneRoofClip">
-            <polygon points={pts([iso(0, 0, FLOORS), iso(GX, 0, FLOORS), iso(GX, GY, FLOORS), iso(0, GY, FLOORS)])} />
-            <circle cx={cx} cy={cy + 13} r={14} />
-          </clipPath>
-          <g clipPath="url(#droneRoofClip)">
-            <g transform={`translate(${cx} ${cy + 13})`}>
-              <g>
-                <animateTransform
-                  attributeName="transform"
-                  type="rotate"
-                  values="-42; 42; -42"
-                  dur="5s"
-                  repeatCount="indefinite"
-                />
-                <g>
-                  <animate
-                    attributeName="opacity"
-                    values="1;0.1;1"
-                    keyTimes="0;0.45;1"
-                    calcMode="discrete"
-                    dur="0.32s"
-                    repeatCount="indefinite"
-                  />
-                  <polygon
-                    points="0,0 20.6,82.5 -5.9,84.8"
-                    fill="rgba(255,69,58,0.16)"
-                  />
-                  <line x1={0} y1={0} x2={20.6} y2={82.5} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-                  <line x1={0} y1={0} x2={-5.9} y2={84.8} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-                  <line x1={0} y1={0} x2={7.3} y2={83.7} stroke="rgba(255,170,160,0.9)" strokeWidth="1.1" strokeDasharray="3 5" className="mep-flow" />
-                  <ellipse cx={7.3} cy={83.7} rx={24} ry={7.5} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
-                  <ellipse cx={7.3} cy={83.7} rx={13} ry={4.5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
-                </g>
-              </g>
-            </g>
-          </g>
           {/* подсветка ИИ-контроля */}
           <circle cx={cx} cy={cy} r={22} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
         </>
