@@ -1407,6 +1407,41 @@ export function HeroInteractive() {
                       })}
                     </g>
 
+                    {/* Проектирование: чек-лист слева от здания */}
+                    {activeId === 'design' && (
+                      <g>
+                        {['ИИ нормконтроль', 'Коллизии', 'Смета', 'Экспертиза'].map((label, i) => {
+                          const ly = 128 + i * 24
+                          return (
+                            <g key={label}>
+                              <path
+                                className="design-check"
+                                d={`M44 ${ly - 2} l4.5 5 l8 -9`}
+                                stroke="#30D158"
+                                strokeWidth="2.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                fill="none"
+                                style={{ animationDelay: `${0.4 + i * 0.7}s` }}
+                              />
+                              <text
+                                x={60}
+                                y={ly + 2}
+                                fontSize="10.5"
+                                fill="rgba(255,255,255,0.8)"
+                                fontFamily="ui-monospace, monospace"
+                                letterSpacing="0.5"
+                                className="design-label"
+                                style={{ animationDelay: `${0.25 + i * 0.7}s` }}
+                              >
+                                {label}
+                              </text>
+                            </g>
+                          )
+                        })}
+                      </g>
+                    )}
+
                     {/* Периметр площадки: ближние грани забора, камеры, КПП, техника */}
                     {activeId === 'build' && (
                       <g>

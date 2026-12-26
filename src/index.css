@@ -479,6 +479,41 @@
   animation: dogPatrol 9s ease-in-out infinite;
 }
 
+/* Чек-лист на вкладке Проектирование: галочки появляются сверху вниз */
+@keyframes checkDraw {
+  0% {
+    stroke-dashoffset: 14;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.design-check {
+  stroke-dasharray: 14;
+  animation: checkDraw 0.6s ease-out both;
+}
+
+@keyframes labelIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.design-label {
+  animation: labelIn 0.5s ease-out both;
+}
+
 /* Шлагбаум КПП: открывается на въезд и выезд фургона */
 @keyframes barrierArm {
   0%,
