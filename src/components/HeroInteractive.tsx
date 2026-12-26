@@ -570,9 +570,245 @@ function MepRisers({ flow }: { flow: boolean }) {
   )
 }
 
+/* ---------- Элементы стройплощадки (вкладка «Стройплощадка») ---------- */
+
+/** Башенный кран на заднем плане площадки. */
+function TowerCrane() {
+  const mast: ReactNode[] = []
+  for (let y = 30; y < 198; y += 12) {
+    mast.push(
+      <line key={`a${y}`} x1={136} y1={y} x2={144} y2={y + 12} stroke="rgba(150,165,190,0.4)" strokeWidth="0.9" />,
+      <line key={`b${y}`} x1={144} y1={y} x2={136} y2={y + 12} stroke="rgba(150,165,190,0.26)" strokeWidth="0.9" />,
+    )
+  }
+  const jib: ReactNode[] = []
+  for (let x = 142; x < 428; x += 14) {
+    jib.push(
+      <line key={x} x1={x} y1={26} x2={x + 14} y2={31} stroke="rgba(150,165,190,0.38)" strokeWidth="0.9" />,
+    )
+  }
+  return (
+    <g opacity={0.85}>
+      {/* опорная плита */}
+      <rect x={130} y={209} width={20} height={7} rx={1.5} fill="rgba(20,32,50,0.8)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.8" />
+      {/* решётчатая башня */}
+      <line x1={136} y1={210} x2={136} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      <line x1={144} y1={210} x2={144} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      {mast}
+      {/* оголовок и оттяжки */}
+      <line x1={140} y1={26} x2={140} y2={8} stroke="rgba(150,165,190,0.55)" strokeWidth="1.4" />
+      <line x1={140} y1={10} x2={290} y2={25} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      <line x1={140} y1={10} x2={428} y2={26} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      <line x1={140} y1={10} x2={98} y2={25} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      {/* стрела и противострела */}
+      <line x1={96} y1={26} x2={430} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      <line x1={140} y1={31} x2={430} y2={31} stroke="rgba(150,165,190,0.35)" strokeWidth="1.1" />
+      {jib}
+      {/* противовес */}
+      <rect x={94} y={26} width={10} height={14} rx={1} fill="rgba(18,28,44,0.85)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
+      {/* кабина */}
+      <rect x={136} y={22} width={11} height={7} rx={1.5} fill="rgba(90,140,200,0.35)" stroke="rgba(180,215,255,0.4)" strokeWidth="0.7" />
+      {/* грузовая тележка и крюк слева от здания */}
+      <rect x={171} y={24} width={8} height={5} rx={1} fill="rgba(20,32,50,0.9)" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+      <line x1={175} y1={29} x2={175} y2={80} stroke="rgba(255,255,255,0.35)" strokeWidth="0.9" strokeDasharray="3 3" />
+      <rect x={170.5} y={80} width={9} height={5.5} rx={1} fill="rgba(20,32,50,0.9)" stroke="rgba(255,255,255,0.3)" strokeWidth="0.8" />
+      <path d="M 175 85.5 q -4 4 -1 6" stroke="rgba(255,255,255,0.4)" strokeWidth="1" fill="none" />
+    </g>
+  )
+}
+
+/** Ограждение площадки: столбики и две направляющие по рёбрам участка (в осях). */
+function Fence({ edges, dim }: { edges: [number, number, number, number][]; dim?: boolean }) {
+  const H = 15
+  const c = dim ? 'rgba(155,170,195,0.32)' : 'rgba(168,182,205,0.62)'
+  const nodes: ReactNode[] = []
+  edges.forEach(([ax, ay, bx, by], ei) => {
+    const a = iso(ax, ay, -0.4)
+    const b = iso(bx, by, -0.4)
+    ;[0.4, 0.92].forEach((f, fi) => {
+      nodes.push(
+        <line
+          key={`r${ei}-${fi}`}
+          x1={a[0]}
+          y1={a[1] - H * f}
+          x2={b[0]}
+          y2={b[1] - H * f}
+          stroke={c}
+          strokeWidth={fi ? 1 : 0.7}
+        />,
+      )
+    })
+    const len = Math.hypot(bx - ax, by - ay)
+    const n = Math.max(1, Math.round(len / 0.92))
+    for (let i = 0; i <= n; i++) {
+      const p = lerp(a, b, i / n)
+      nodes.push(
+        <line
+          key={`p${ei}-${i}`}
+          x1={p[0]}
+          y1={p[1]}
+          x2={p[0]}
+          y2={p[1] - H}
+          stroke={c}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />,
+      )
+    }
+  })
+  return <g>{nodes}</g>
+}
+
+/** Видеокамера на столбе ограждения: мачта, корпус, зона обзора, статус. */
+function FenceCamera({ gx, gy, aim }: { gx: number; gy: number; aim: P }) {
+  const [x, y] = iso(gx, gy, -0.4)
+  const top = y - 26
+  const vx = aim[0] - x
+  const vy = aim[1] - top
+  const L = Math.hypot(vx, vy)
+  const ux = vx / L
+  const uy = vy / L
+  const d = 36
+  const sp = 11
+  const deg = (Math.atan2(uy, ux) * 180) / Math.PI
+  return (
+    <g>
+      <polygon
+        points={pts([
+          [x, top + 4],
+          [x + ux * d - uy * sp, top + 4 + uy * d + ux * sp],
+          [x + ux * d + uy * sp, top + 4 + uy * d - ux * sp],
+        ])}
+        fill="rgba(90,200,250,0.07)"
+      />
+      <line x1={x} y1={y - 6} x2={x} y2={top} stroke="rgba(168,182,205,0.6)" strokeWidth="1.6" />
+      <g transform={`translate(${x} ${top}) rotate(${deg.toFixed(1)})`}>
+        <rect x={-3} y={-2.6} width={9} height={5.2} rx={1.4} fill="#0B1524" stroke="rgba(200,220,245,0.5)" strokeWidth="0.9" />
+        <rect x={5} y={-1.6} width={2.6} height={3.2} rx={0.8} fill="rgba(90,200,250,0.55)" />
+      </g>
+      <circle cx={x} cy={top - 3} r={1.7} fill="#FF453A" className="animate-soft-pulse" />
+    </g>
+  )
+}
+
+/** КПП: будка охраны, поднятый шлагбаум и стойка биометрического доступа. */
+function Checkpoint() {
+  const lv = -0.4
+  const h = 0.34
+  const b1 = iso(3.67, 6.15, lv)
+  const b2 = iso(3.67, 6.57, lv)
+  const b3 = iso(3.15, 6.57, lv)
+  const t0 = iso(3.15, 6.15, lv + h)
+  const t1 = iso(3.67, 6.15, lv + h)
+  const t2 = iso(3.67, 6.57, lv + h)
+  const t3 = iso(3.15, 6.57, lv + h)
+  const wA = lerp(t1, t2, 0.2)
+  const wB = lerp(t1, t2, 0.8)
+  const wA2 = lerp(lerp(b1, b2, 0.2), wA, 0.62)
+  const wB2 = lerp(lerp(b1, b2, 0.8), wB, 0.62)
+  const post = iso(2.92, 6.6, lv)
+  const bio = iso(2.02, 6.8, lv)
+  const armEnd: P = [post[0] - 15.5, post[1] - 13 - 26]
+  return (
+    <g>
+      {/* будка охраны */}
+      <polygon points={pts([b3, b2, t2, t3])} fill="rgba(10,18,30,0.75)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.9" />
+      <polygon points={pts([b1, b2, t2, t1])} fill="rgba(18,30,48,0.8)" stroke="rgba(255,255,255,0.16)" strokeWidth="0.9" />
+      <polygon points={pts([wA2, wB2, wB, wA])} fill="url(#glassGrad)" stroke="rgba(150,205,255,0.4)" strokeWidth="0.7" />
+      <polygon points={pts([t0, t1, t2, t3])} fill="rgba(120,140,170,0.5)" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+      <text x={195} y={376} fontSize="7" fill="rgba(255,255,255,0.55)" fontFamily="ui-monospace, monospace" textAnchor="middle" letterSpacing="1.5">
+        КПП
+      </text>
+      {/* шлагбаум — поднят */}
+      <line x1={post[0]} y1={post[1]} x2={post[0]} y2={post[1] - 13} stroke="rgba(168,182,205,0.7)" strokeWidth="1.8" />
+      <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="rgba(230,235,245,0.85)" strokeWidth="2.6" strokeLinecap="round" />
+      <line x1={post[0]} y1={post[1] - 13} x2={armEnd[0]} y2={armEnd[1]} stroke="#FF453A" strokeWidth="2.6" strokeLinecap="round" strokeDasharray="5 6" />
+      {/* стойка биометрического доступа */}
+      <line x1={bio[0]} y1={bio[1]} x2={bio[0]} y2={bio[1] - 17} stroke="rgba(168,182,205,0.65)" strokeWidth="1.8" />
+      <rect x={bio[0] - 3.5} y={bio[1] - 27} width={7} height={11} rx={1.6} fill="#0B1524" stroke="rgba(200,220,245,0.55)" strokeWidth="0.9" />
+      <circle cx={bio[0]} cy={bio[1] - 21.5} r={1.9} fill="none" stroke="rgba(90,200,250,0.8)" strokeWidth="0.8" />
+      <circle cx={bio[0]} cy={bio[1] - 21.5} r={0.8} fill="rgba(90,200,250,0.8)" />
+      <circle cx={bio[0]} cy={bio[1] - 25.2} r={1} fill="#30D158" className="animate-soft-pulse" />
+    </g>
+  )
+}
+
+/** Бионическая собака-робот со сканирующим лучом. */
+function RoboDog({ x, y, beam }: { x: number; y: number; beam: [P, P] }) {
+  return (
+    <g>
+      {/* сканирующий луч */}
+      <polygon points={pts([[x + 9, y - 10], beam[0], beam[1]])} fill="rgba(90,200,250,0.12)" className="scan-pulse" />
+      <line x1={x + 9} y1={y - 10} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(90,200,250,0.55)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
+      <line x1={x + 9} y1={y - 10} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(90,200,250,0.55)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
+      <g transform={`translate(${x} ${y})`}>
+        {/* лапы */}
+        {[-7.5, -3.5, 4.5, 7.5].map((lx) => (
+          <polyline
+            key={lx}
+            points={`${lx},-4 ${lx - 1.4},0.5 ${lx + 0.6},2.6`}
+            fill="none"
+            stroke="rgba(200,215,240,0.85)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ))}
+        {/* корпус и модуль датчиков */}
+        <rect x={-10} y={-11.5} width={19} height={7.5} rx={2.6} fill="#16233A" stroke="rgba(200,220,245,0.7)" strokeWidth="1" />
+        <rect x={-4} y={-14.5} width={7} height={3.5} rx={1.2} fill="#0B1524" stroke="rgba(150,205,255,0.6)" strokeWidth="0.8" />
+        {/* голова */}
+        <rect x={9} y={-13} width={6.5} height={5} rx={1.6} fill="#16233A" stroke="rgba(200,220,245,0.7)" strokeWidth="0.9" />
+        <circle cx={13.6} cy={-11.4} r={1.1} fill="#5AC8FA" />
+      </g>
+    </g>
+  )
+}
+
+/** Квадрокоптер, сканирующий кровлю здания сверху. */
+function Drone() {
+  const cx = 390
+  const cy = 50
+  return (
+    <g>
+      {/* зона сканирования кровли */}
+      <polygon
+        points={pts([[cx - 5, cy + 10], [360, 128], [424, 128], [cx + 5, cy + 10]])}
+        fill="rgba(90,200,250,0.10)"
+        className="scan-pulse"
+      />
+      <line x1={cx - 5} y1={cy + 10} x2={360} y2={128} stroke="rgba(90,200,250,0.5)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
+      <line x1={cx + 5} y1={cy + 10} x2={424} y2={128} stroke="rgba(90,200,250,0.5)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
+      <ellipse cx={392} cy={128} rx={32} ry={10} fill="none" stroke="rgba(90,200,250,0.55)" strokeWidth="1" strokeDasharray="5 4" />
+      <ellipse cx={392} cy={128} rx={13} ry={4} fill="rgba(90,200,250,0.3)" className="animate-soft-pulse" />
+      {/* рама и корпус */}
+      <line x1={cx - 13} y1={cy - 7} x2={cx + 13} y2={cy + 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
+      <line x1={cx - 13} y1={cy + 7} x2={cx + 13} y2={cy - 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x={cx - 8} y={cy - 4} width={16} height={8} rx={3} fill="#12233C" stroke="rgba(200,225,255,0.6)" strokeWidth="1" />
+      <rect x={cx - 3} y={cy + 4} width={6} height={4} rx={1.2} fill="rgba(90,200,250,0.4)" stroke="rgba(150,205,255,0.6)" strokeWidth="0.7" />
+      {/* роторы */}
+      {[
+        [-13, -7],
+        [13, 7],
+        [-13, 7],
+        [13, -7],
+      ].map(([dx, dy], i) => (
+        <g key={i} transform={`translate(${cx + dx} ${cy + dy})`}>
+          <ellipse rx={8} ry={2.6} fill="rgba(150,205,255,0.14)" />
+          <g className="drone-rotor">
+            <line x1={-7} y1={0} x2={7} y2={0} stroke="rgba(220,235,255,0.8)" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+        </g>
+      ))}
+      <circle cx={cx - 8} cy={cy - 4} r={1.3} fill="#FF453A" className="animate-soft-pulse" />
+      <circle cx={cx + 8} cy={cy + 4} r={1.3} fill="#30D158" />
+    </g>
+  )
+}
+
 export function HeroInteractive() {
   const { hero } = useContent()
-  const [activeId, setActiveId] = useState<LifecycleStage['id']>('design')
+  const [activeId, setActiveId] = useState<LifecycleStage['id']>('build')
   const [showStructure, setShowStructure] = useState(true)
   const [showEngineering, setShowEngineering] = useState(true)
   const [showTelemetry, setShowTelemetry] = useState(true)
@@ -742,6 +978,20 @@ export function HeroInteractive() {
                       )
                     })}
 
+                    {/* Задний план стройплощадки: кран и дальние грани забора */}
+                    {activeId === 'build' && (
+                      <g>
+                        <TowerCrane />
+                        <Fence
+                          edges={[
+                            [-0.7, -0.7, 5.7, -0.7],
+                            [-0.7, -0.7, -0.7, 6.7],
+                          ]}
+                          dim
+                        />
+                      </g>
+                    )}
+
                     {/* Башня: каркас, перегородки, остекление, плоская кровля */}
                     <g
                       className="transition-opacity duration-500"
@@ -889,6 +1139,30 @@ export function HeroInteractive() {
                         )
                       })}
                     </g>
+
+                    {/* Периметр площадки: ближние грани забора, камеры, КПП, техника */}
+                    {activeId === 'build' && (
+                      <g>
+                        <Fence
+                          edges={[
+                            [5.7, -0.7, 5.7, 6.7],
+                            [-0.7, 6.7, 2.0, 6.7],
+                            [3.05, 6.7, 5.7, 6.7],
+                          ]}
+                        />
+                        <FenceCamera gx={-0.7} gy={4.8} aim={[230, 290]} />
+                        <FenceCamera gx={-0.7} gy={6.7} aim={[240, 330]} />
+                        <FenceCamera gx={5.7} gy={2.2} aim={[380, 300]} />
+                        <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} />
+                        <Checkpoint />
+                        {/* бионическая собака снаружи — сканирует фасад */}
+                        <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} />
+                        {/* бионическая собака внутри — сканирует помещения 2-го этажа */}
+                        <RoboDog x={328} y={245.4} beam={[[346.4, 265.8], [360, 257.4]]} />
+                        {/* квадрокоптер — сканирует здание сверху */}
+                        <Drone />
+                      </g>
+                    )}
                   </svg>
 
                   {/* Interactive layer toggle bar */}

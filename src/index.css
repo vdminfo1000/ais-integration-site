@@ -437,6 +437,33 @@
   animation: dashFlow 1.4s linear infinite;
 }
 
+/* Элементы стройплощадки: роторы квадрокоптера и сканирующие лучи */
+@keyframes rotorSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.drone-rotor {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rotorSpin 0.4s linear infinite;
+}
+
+@keyframes scanPulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+.scan-pulse {
+  animation: scanPulse 2.2s ease-in-out infinite;
+}
+
 /* Мигающая кнопка при входящем звонке (синий ↔ красный) */
 @keyframes callBlink {
   0%,
