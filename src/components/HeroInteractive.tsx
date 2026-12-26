@@ -1411,13 +1411,13 @@ export function HeroInteractive() {
                     {activeId === 'design' && (
                       <g>
                         {['Коллизии', 'ИИ нормконтроль', 'Смета', 'Экспертиза'].map((label, i) => {
-                          const ly = 42 + i * 27
+                          const ly = 16 + i * 24
                           return (
                             <g key={label} className="design-label" style={{ animationDelay: `${0.25 + i * 0.7}s` }}>
                               {/* стеклянная кнопка */}
-                              <rect x={10} y={ly - 10.5} width={146} height={21} rx={10.5} fill="rgba(12,20,34,0.85)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
-                              <rect x={12.5} y={ly - 8.8} width={141} height={8} rx={5} fill="rgba(255,255,255,0.1)" />
-                              <line x1={17} y1={ly - 10} x2={149} y2={ly - 10} stroke="rgba(255,255,255,0.32)" strokeWidth="0.7" />
+                              <rect x={10} y={ly - 10} width={146} height={20} rx={10} fill="rgba(12,20,34,0.85)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+                              <rect x={12.5} y={ly - 8.3} width={141} height={7.5} rx={4.5} fill="rgba(255,255,255,0.1)" />
+                              <line x1={17} y1={ly - 9.5} x2={149} y2={ly - 9.5} stroke="rgba(255,255,255,0.32)" strokeWidth="0.7" />
                               {/* круг галочки */}
                               <circle cx={24} cy={ly} r={7} fill="rgba(48,209,88,0.14)" stroke="rgba(48,209,88,0.7)" strokeWidth="1.1" />
                               <path
