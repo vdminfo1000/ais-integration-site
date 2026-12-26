@@ -1176,9 +1176,22 @@ function RoboDog({
       if (showBeam) {
         const nose = proj(BL / 2 + 0.26, 0, LEGH + 0.1 + bob)
         let center: P | null = null
+        let t1: P | null = null
+        let t2: P | null = null
         if (orbit) {
+          // круговой луч в координатах помещения: конец зажат в границы этажа — не выходит за стены
           const a = -Math.PI / 2 + ((now - t0) / 6000) * 2 * Math.PI
-          center = [nose[0] + Math.cos(a) * 55, nose[1] + Math.sin(a) * 55]
+          const ca = Math.cos(a)
+          const sa = Math.sin(a)
+          const R = 2.3
+          const clampPt = (f: number): P => {
+            const wx = Math.min(4.85, Math.max(0.15, gx + ca * R - sa * f))
+            const wy = Math.min(3.85, Math.max(0.15, gy + sa * R + ca * f))
+            return iso(wx, wy, lv + LEGH + 0.08 + bob)
+          }
+          center = clampPt(0)
+          t1 = clampPt(-0.22)
+          t2 = clampPt(0.22)
         } else if (targets && targets.length > 1) {
           const n = targets.length
           const s = ((((now - t0) / D) % 1) + 1) % 1
@@ -1198,12 +1211,14 @@ function RoboDog({
           center = [mx + (-dy0 / len0) * sw, my + (dx0 / len0) * sw]
         }
         if (center) {
-          const dx = center[0] - nose[0]
-          const dyy = center[1] - nose[1]
-          const len = Math.hypot(dx, dyy) || 1
-          const half = orbit ? 12 : 9
-          const t1: P = [center[0] - (-dyy / len) * half, center[1] - (dx / len) * half]
-          const t2: P = [center[0] + (-dyy / len) * half, center[1] + (dx / len) * half]
+          if (!t1 || !t2) {
+            const dx = center[0] - nose[0]
+            const dyy = center[1] - nose[1]
+            const len = Math.hypot(dx, dyy) || 1
+            const half = 9
+            t1 = [center[0] - (-dyy / len) * half, center[1] - (dx / len) * half]
+            t2 = [center[0] + (-dyy / len) * half, center[1] + (dx / len) * half]
+          }
           beamPoly.setAttribute('points', pts([nose, t1, t2]))
           beamLines[0].setAttribute('x1', nose[0].toFixed(1))
           beamLines[0].setAttribute('y1', nose[1].toFixed(1))
