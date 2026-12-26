@@ -1064,6 +1064,100 @@ function Drone({ hot }: { hot?: boolean }) {
   )
 }
 
+/** Дерево благоустройства: ствол и крона на отметке земли. */
+function Tree({ gx, gy, s = 1 }: { gx: number; gy: number; s?: number }) {
+  const [x, y] = iso(gx, gy, -0.35)
+  return (
+    <g>
+      <line x1={x} y1={y} x2={x} y2={y - 9 * s} stroke="rgba(170,130,90,0.7)" strokeWidth={1.5 * s} />
+      <ellipse cx={x} cy={y - 12 * s} rx={6.5 * s} ry={4.6 * s} fill="rgba(48,209,88,0.3)" stroke="rgba(48,209,88,0.55)" strokeWidth="0.9" />
+      <ellipse cx={x - 1.8 * s} cy={y - 14 * s} rx={3.6 * s} ry={2.6 * s} fill="rgba(130,225,140,0.35)" />
+    </g>
+  )
+}
+
+/** Низкий кустарник на газоне. */
+function Bush({ gx, gy }: { gx: number; gy: number }) {
+  const [x, y] = iso(gx, gy, -0.35)
+  return <ellipse cx={x} cy={y - 3} rx={4.2} ry={2.7} fill="rgba(48,209,88,0.28)" stroke="rgba(48,209,88,0.5)" strokeWidth="0.7" />
+}
+
+/** Плоская площадка земли: газон или тротуар. */
+function GroundPatch({ x0, y0, x1, y1, fill, stroke }: { x0: number; y0: number; x1: number; y1: number; fill: string; stroke: string }) {
+  return (
+    <polygon
+      points={pts([iso(x0, y0, -0.35), iso(x1, y0, -0.35), iso(x1, y1, -0.35), iso(x0, y1, -0.35)])}
+      fill={fill}
+      stroke={stroke}
+      strokeWidth="0.8"
+    />
+  )
+}
+
+const LAWN = { fill: 'rgba(48,209,88,0.11)', stroke: 'rgba(48,209,88,0.38)' }
+const PAVE = { fill: 'rgba(205,220,240,0.13)', stroke: 'rgba(255,255,255,0.2)' }
+
+/** Благоустройство за зданием и слева (рисуется до башни). */
+function SiteAmenitiesBack() {
+  return (
+    <g>
+      {/* газоны */}
+      <GroundPatch x0={-1.2} y0={-1.25} x1={4.9} y1={-0.35} {...LAWN} />
+      <GroundPatch x0={-1.25} y0={-0.35} x1={-0.75} y1={6.0} {...LAWN} />
+      <GroundPatch x0={5.1} y0={-0.35} x1={6.25} y1={4.5} {...LAWN} />
+      {/* тротуар вдоль левой грани */}
+      <GroundPatch x0={-0.7} y0={-0.35} x1={-0.3} y1={6.0} {...PAVE} />
+      {/* деревья */}
+      <Tree gx={0.9} gy={-0.85} s={0.9} />
+      <Tree gx={2.5} gy={-0.95} s={1} />
+      <Tree gx={4.1} gy={-0.8} s={0.85} />
+      <Tree gx={-1.0} gy={0.9} s={0.95} />
+      <Tree gx={-1.0} gy={2.6} s={1.05} />
+      <Tree gx={-1.0} gy={4.4} s={0.9} />
+      <Tree gx={5.7} gy={1.0} s={0.9} />
+      <Tree gx={5.7} gy={3.2} s={1} />
+      {/* кусты вдоль левого тротуара */}
+      <Bush gx={-0.5} gy={1.6} />
+      <Bush gx={-0.5} gy={3.6} />
+      <Bush gx={-0.5} gy={5.3} />
+    </g>
+  )
+}
+
+/** Благоустройство перед зданием: площадь у входа, тротуар, парковка (рисуется после башни). */
+function SiteAmenitiesFront() {
+  const stalls = [5.25, 5.85, 6.45]
+  const cars = [
+    { gy: 4.72, top: 'rgba(200,214,235,0.55)', a: 'rgba(150,165,190,0.5)', b: 'rgba(120,135,160,0.55)' },
+    { gy: 5.32, top: 'rgba(90,160,235,0.55)', a: 'rgba(60,110,180,0.55)', b: 'rgba(45,90,150,0.6)' },
+    { gy: 6.52, top: 'rgba(235,175,90,0.55)', a: 'rgba(190,130,55,0.55)', b: 'rgba(160,105,40,0.6)' },
+  ]
+  return (
+    <g>
+      {/* площадь перед входом и боковые проходы у подиума */}
+      <GroundPatch x0={-0.6} y0={4.55} x1={1.0} y1={6.02} {...PAVE} />
+      <GroundPatch x0={3.0} y0={4.55} x1={4.5} y1={6.02} {...PAVE} />
+      {/* тротуар вдоль переднего края */}
+      <GroundPatch x0={-1.25} y0={6.05} x1={6.28} y1={7.25} {...PAVE} />
+      {/* парковка: асфальт и разметка карманов */}
+      <GroundPatch x0={4.55} y0={4.6} x1={6.25} y1={7.15} fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.22)" />
+      {stalls.map((gy) => {
+        const [x1, y1] = iso(4.75, gy, -0.35)
+        const [x2, y2] = iso(6.1, gy, -0.35)
+        return <line key={gy} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.4)" strokeWidth="0.9" />
+      })}
+      {cars.map((c) => (
+        <Box key={c.gy} g0x={4.8} g0y={c.gy} w={1.15} d={0.45} lv={-0.36} h={0.16} topFill={c.top} swFill={c.a} seFill={c.b} />
+      ))}
+      {/* озеленение у входа */}
+      <Tree gx={0.2} gy={5.3} s={0.95} />
+      <Tree gx={3.9} gy={5.4} s={0.9} />
+      <Bush gx={0.6} gy={6.35} />
+      <Bush gx={3.4} gy={6.35} />
+    </g>
+  )
+}
+
 export function HeroInteractive() {
   const { hero } = useContent()
   const [activeId, setActiveId] = useState<LifecycleStage['id']>('build')
@@ -1219,8 +1313,8 @@ export function HeroInteractive() {
                       const [dx, dy2] = iso(6.3, g, -0.4)
                       return <line key={g} x1={cx} y1={cy} x2={dx} y2={dy2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
                     })}
-                    {/* осевые марки: 1–6 с юга, А–Д с востока */}
-                    {Array.from({ length: GX + 1 }, (_, g) => {
+                    {/* осевые марки: 1–6 с юга, А–Д с востока (на «Эксплуатации» скрыты) */}
+                    {activeId !== 'operate' && Array.from({ length: GX + 1 }, (_, g) => {
                       const [x, y] = iso(g, 6.5, -0.4)
                       return (
                         <g key={g}>
@@ -1231,7 +1325,7 @@ export function HeroInteractive() {
                         </g>
                       )
                     })}
-                    {['А', 'Б', 'В', 'Г', 'Д'].map((ch, g) => {
+                    {activeId !== 'operate' && ['А', 'Б', 'В', 'Г', 'Д'].map((ch, g) => {
                       const [x, y] = iso(6.05, g, -0.4)
                       return (
                         <g key={ch}>
@@ -1242,6 +1336,9 @@ export function HeroInteractive() {
                         </g>
                       )
                     })}
+
+                    {/* Эксплуатация: благоустройство за и слева от башни */}
+                    {activeId === 'operate' && <SiteAmenitiesBack />}
 
                     {/* Задний план стройплощадки: кран и дальние грани забора */}
                     {activeId === 'build' && (
@@ -1343,8 +1440,8 @@ export function HeroInteractive() {
                       <Slab level={1} x0={1} y0={4} x1={3} y1={6} topFill="url(#planeGlass)" topStroke="rgba(255,255,255,0.32)" />
                       <Parapet x0={1} y0={4} x1={3} y1={6} lv={1} />
 
-                      {/* Отметки этажей */}
-                      {Array.from({ length: FLOORS + 1 }, (_, lv) => {
+                      {/* Отметки этажей (на «Эксплуатации» скрыты) */}
+                      {activeId !== 'operate' && Array.from({ length: FLOORS + 1 }, (_, lv) => {
                         const [x, y] = iso(GX, 0, lv)
                         return (
                           <text
@@ -1360,6 +1457,9 @@ export function HeroInteractive() {
                         )
                       })}
                     </g>
+
+                    {/* Эксплуатация: площадь у входа, тротуар, парковка перед башней */}
+                    {activeId === 'operate' && <SiteAmenitiesFront />}
 
                     {/* Инженерные сети: трассы по этажам + стояки (на стройплощадке скрыты) */}
                     <g
