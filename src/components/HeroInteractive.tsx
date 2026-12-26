@@ -1302,24 +1302,34 @@ function Drone({ hot }: { hot?: boolean }) {
     <g>
       {hot && (
         <>
-          {/* зона сканирования кровли с качанием */}
+          {/* веер луча обметает всю правую часть, сам луч быстро мерцает */}
           <g>
             <animateTransform
               attributeName="transform"
               type="rotate"
-              values={`-9 ${cx} ${cy + 13}; 9 ${cx} ${cy + 13}; -9 ${cx} ${cy + 13}`}
-              dur="7s"
+              values={`-30 ${cx} ${cy + 13}; 30 ${cx} ${cy + 13}; -30 ${cx} ${cy + 13}`}
+              dur="4.5s"
               repeatCount="indefinite"
             />
-            <polygon
-              points={pts([[cx - 6, cy + 13], [352, 132], [432, 132], [cx + 6, cy + 13]])}
-              fill="rgba(255,69,58,0.18)"
-              className="scan-pulse"
-            />
-            <line x1={cx - 6} y1={cy + 13} x2={352} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-            <line x1={cx + 6} y1={cy + 13} x2={432} y2={132} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-            <ellipse cx={392} cy={132} rx={40} ry={12} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
-            <ellipse cx={392} cy={132} rx={16} ry={5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+            <g>
+              <animate
+                attributeName="opacity"
+                values="1;0.12;1"
+                keyTimes="0;0.5;1"
+                calcMode="discrete"
+                dur="0.55s"
+                repeatCount="indefinite"
+              />
+              <polygon
+                points={pts([[cx - 6, cy + 13], [346, 146], [458, 182], [cx + 6, cy + 13]])}
+                fill="rgba(255,69,58,0.16)"
+              />
+              <line x1={cx - 6} y1={cy + 13} x2={346} y2={146} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+              <line x1={cx + 6} y1={cy + 13} x2={458} y2={182} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+              <line x1={cx} y1={cy + 13} x2={404} y2={164} stroke="rgba(255,170,160,0.9)" strokeWidth="1.1" strokeDasharray="3 5" className="mep-flow" />
+              <ellipse cx={404} cy={164} rx={44} ry={12} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
+              <ellipse cx={404} cy={164} rx={16} ry={5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+            </g>
           </g>
           {/* подсветка ИИ-контроля */}
           <circle cx={cx} cy={cy} r={22} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
