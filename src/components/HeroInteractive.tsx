@@ -1002,6 +1002,8 @@ function RoboDog({
   from,
   to,
   beam,
+  targets,
+  orbit,
   hot,
   period = 10,
 }: {
@@ -1009,6 +1011,8 @@ function RoboDog({
   from: [number, number]
   to: [number, number]
   beam?: [P, P]
+  targets?: P[]
+  orbit?: boolean
   hot?: boolean
   period?: number
 }) {
@@ -1164,37 +1168,57 @@ function RoboDog({
       eye.setAttribute('cy', ey.toFixed(1))
       g.appendChild(eye)
 
-      // сканирующий луч с качанием
-      const showBeam = hotRef.current && !!beam
+      // сканирующий луч: круговой обзор, обход окон или качание по цели
+      const showBeam = hotRef.current && !!(orbit || targets || beam)
       ;[beamPoly, ...beamLines, beamRing].forEach((el) => {
         if (el) el.setAttribute('display', showBeam ? '' : 'none')
       })
-      if (showBeam && beam) {
+      if (showBeam) {
         const nose = proj(BL / 2 + 0.26, 0, LEGH + 0.1 + bob)
-        const mx = (beam[0][0] + beam[1][0]) / 2
-        const my = (beam[0][1] + beam[1][1]) / 2
-        const dx = mx - nose[0]
-        const dyy = my - nose[1]
-        const len = Math.hypot(dx, dyy) || 1
-        const sw = Math.sin((now - t0) / 1300) * 16
-        const px = (-dyy / len) * sw
-        const py = (dx / len) * sw
-        const t1: P = [beam[0][0] + px, beam[0][1] + py]
-        const t2: P = [beam[1][0] + px, beam[1][1] + py]
-        beamPoly.setAttribute('points', pts([nose, t1, t2]))
-        beamLines[0].setAttribute('x1', nose[0].toFixed(1))
-        beamLines[0].setAttribute('y1', nose[1].toFixed(1))
-        beamLines[0].setAttribute('x2', t1[0].toFixed(1))
-        beamLines[0].setAttribute('y2', t1[1].toFixed(1))
-        beamLines[1].setAttribute('x1', nose[0].toFixed(1))
-        beamLines[1].setAttribute('y1', nose[1].toFixed(1))
-        beamLines[1].setAttribute('x2', t2[0].toFixed(1))
-        beamLines[1].setAttribute('y2', t2[1].toFixed(1))
-        beamRing.setAttribute('cx', ((t1[0] + t2[0]) / 2).toFixed(1))
-        beamRing.setAttribute('cy', ((t1[1] + t2[1]) / 2).toFixed(1))
-        g.appendChild(beamPoly)
-        beamLines.forEach((el) => g.appendChild(el))
-        g.appendChild(beamRing)
+        let center: P | null = null
+        if (orbit) {
+          const a = -Math.PI / 2 + ((now - t0) / 6000) * 2 * Math.PI
+          center = [nose[0] + Math.cos(a) * 55, nose[1] + Math.sin(a) * 55]
+        } else if (targets && targets.length > 1) {
+          const n = targets.length
+          const s = ((((now - t0) / D) % 1) + 1) % 1
+          const seg = Math.floor(s * n)
+          const uu = s * n - seg
+          const e = uu < 0.72 ? 0 : (uu - 0.72) / 0.28
+          const a2 = targets[seg]
+          const b2 = targets[(seg + 1) % n]
+          center = [a2[0] + (b2[0] - a2[0]) * e, a2[1] + (b2[1] - a2[1]) * e]
+        } else if (beam) {
+          const mx = (beam[0][0] + beam[1][0]) / 2
+          const my = (beam[0][1] + beam[1][1]) / 2
+          const dx0 = mx - nose[0]
+          const dy0 = my - nose[1]
+          const len0 = Math.hypot(dx0, dy0) || 1
+          const sw = Math.sin((now - t0) / 1300) * 16
+          center = [mx + (-dy0 / len0) * sw, my + (dx0 / len0) * sw]
+        }
+        if (center) {
+          const dx = center[0] - nose[0]
+          const dyy = center[1] - nose[1]
+          const len = Math.hypot(dx, dyy) || 1
+          const half = orbit ? 12 : 9
+          const t1: P = [center[0] - (-dyy / len) * half, center[1] - (dx / len) * half]
+          const t2: P = [center[0] + (-dyy / len) * half, center[1] + (dx / len) * half]
+          beamPoly.setAttribute('points', pts([nose, t1, t2]))
+          beamLines[0].setAttribute('x1', nose[0].toFixed(1))
+          beamLines[0].setAttribute('y1', nose[1].toFixed(1))
+          beamLines[0].setAttribute('x2', t1[0].toFixed(1))
+          beamLines[0].setAttribute('y2', t1[1].toFixed(1))
+          beamLines[1].setAttribute('x1', nose[0].toFixed(1))
+          beamLines[1].setAttribute('y1', nose[1].toFixed(1))
+          beamLines[1].setAttribute('x2', t2[0].toFixed(1))
+          beamLines[1].setAttribute('y2', t2[1].toFixed(1))
+          beamRing.setAttribute('cx', center[0].toFixed(1))
+          beamRing.setAttribute('cy', center[1].toFixed(1))
+          g.appendChild(beamPoly)
+          beamLines.forEach((el) => g.appendChild(el))
+          g.appendChild(beamRing)
+        }
       }
 
       // кольцо ИИ-контроля и общая прозрачность
@@ -1892,10 +1916,10 @@ export function HeroInteractive() {
                         <Checkpoint hot={showSkud} open={showSupply} />
                         {/* фургон снабжения — въезжает через ворота и выезжает */}
                         {showSupply && <SupplyTruck />}
-                        {/* бионическая собака снаружи — патрулирует вдоль фасада, сканирует лучом */}
-                        <RoboDog lv={-0.35} from={[3.1, 5.15]} to={[4.5, 5.05]} beam={[[339.8, 360.5], [323.4, 340.3]]} hot={showAI} period={12} />
-                        {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, сканирует стену */}
-                        <RoboDog lv={3} from={[0.35, 2.4]} to={[1.6, 2.4]} beam={[[254.8, 95.2], [239.2, 98.8]]} hot={showAI} period={9} />
+                        {/* бионическая собака снаружи — патрулирует вдоль фасада, сканирует окна башни и входной группы */}
+                        <RoboDog lv={-0.35} from={[3.1, 5.15]} to={[4.5, 5.05]} targets={[[144, 329], [188, 350], [288, 301], [321, 317]]} hot={showAI} period={12} />
+                        {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, круговой обзор помещения */}
+                        <RoboDog lv={3} from={[0.35, 2.4]} to={[1.6, 2.4]} orbit hot={showAI} period={9} />
                         {/* квадрокоптер — сканирует здание сверху */}
                         <Drone hot={showAI} />
                       </g>
