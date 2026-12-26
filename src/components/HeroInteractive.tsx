@@ -780,6 +780,7 @@ const TRUCK_ROUTE: [number, number, number, number][] = [
  */
 function SupplyTruck() {
   const gRef = useRef<SVGGElement | null>(null)
+  const logRef = useRef<SVGGElement | null>(null)
 
   useEffect(() => {
     const g = gRef.current
@@ -788,6 +789,8 @@ function SupplyTruck() {
     const wheels = [...g.querySelectorAll('[data-wh]')] as SVGEllipseElement[]
     const slots = [...g.querySelectorAll('[data-fc]')] as SVGPolygonElement[]
     const beacon = g.querySelector('[data-k="bc"]') as SVGCircleElement
+    const log = logRef.current
+    const logLines = log ? ([...log.querySelectorAll('[data-ln]')] as SVGRectElement[]) : []
     const D = 14000
     const t0 = performance.now()
     const L0 = -0.4 // уровень земли
@@ -923,6 +926,17 @@ function SupplyTruck() {
       beacon.setAttribute('cy', by.toFixed(1))
       g.appendChild(beacon)
 
+      // окно журнала разгрузки: появляется на остановке, строки бегут вниз
+      if (log) {
+        const visible = ft >= 0.34 && ft <= 0.57
+        const fade = ft < 0.38 ? (ft - 0.34) / 0.04 : ft > 0.53 ? (0.57 - ft) / 0.04 : 1
+        log.setAttribute('opacity', (visible ? Math.max(0, Math.min(1, fade)) : 0).toFixed(3))
+        const p = Math.min(1, Math.max(0, (ft - 0.34) / 0.23))
+        logLines.forEach((el, i) => {
+          el.setAttribute('y', (162 + ((i * 11 + p * 77) % 88)).toFixed(1))
+        })
+      }
+
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
@@ -943,6 +957,36 @@ function SupplyTruck() {
           <polygon key={i} data-fc={i} points="" stroke="rgba(195,218,248,0.5)" strokeWidth="0.7" strokeLinejoin="round" />
         ))}
         <circle data-k="bc" cx={0} cy={0} r={1.8} fill="#FF9F0A" className="animate-soft-pulse" />
+      </g>
+
+      {/* интерактивное окно журнала разгрузки над левым углом площадки */}
+      <g ref={logRef} opacity={0}>
+        <rect x={10} y={135} width={150} height={104} rx={10} fill="rgba(10,16,28,0.9)" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
+        <rect x={10} y={135} width={150} height={19} rx={9} fill="rgba(255,255,255,0.07)" />
+        <line x1={10} y1={154} x2={160} y2={154} stroke="rgba(255,255,255,0.18)" strokeWidth="0.8" />
+        <circle cx={20} cy={144.5} r={2.4} fill="#FF5F57" />
+        <circle cx={28.5} cy={144.5} r={2.4} fill="#FEBC2E" />
+        <circle cx={37} cy={144.5} r={2.4} fill="#28C840" />
+        <text x={46} y={147.5} fontSize="7.5" fill="rgba(255,255,255,0.65)" fontFamily="ui-monospace, monospace" letterSpacing="1">
+          ЖУРНАЛ ПОСТАВКИ
+        </text>
+        <clipPath id="truckLogClip">
+          <rect x={14} y={158} width={142} height={77} rx={4} />
+        </clipPath>
+        <g clipPath="url(#truckLogClip)">
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            <rect
+              key={i}
+              data-ln={i}
+              x={18}
+              y={162 + i * 11}
+              width={52 + ((i * 41) % 82)}
+              height={5.5}
+              rx={2.75}
+              fill={i % 3 === 0 ? 'rgba(90,200,250,0.55)' : i % 3 === 1 ? 'rgba(48,209,88,0.5)' : 'rgba(255,255,255,0.4)'}
+            />
+          ))}
+        </g>
       </g>
     </g>
   )
