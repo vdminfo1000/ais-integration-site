@@ -992,57 +992,241 @@ function SupplyTruck() {
   )
 }
 
-/** Бионическая собака-робот со сканирующим лучом. */
-function RoboDog({ x, y, beam, s = 1, hot, flip, sweep }: { x: number; y: number; beam: [P, P]; s?: number; hot?: boolean; flip?: boolean; sweep?: number }) {
-  const hx = x + (flip ? -9 : 9) * s
-  const hy = y - 10 * s
-  const bx = (beam[0][0] + beam[1][0]) / 2
-  const by = (beam[0][1] + beam[1][1]) / 2
+/**
+ * Бионическая собака-робот — объёмная модель, проецируемая той же iso-функцией:
+ * корпус, голова и сенсор — 3D-боксы с отбраковкой граней, лапы — трёхзвенные
+ * полилинии с рысью (диагональные пары), патруль по маршруту с плавным разворотом.
+ */
+function RoboDog({
+  lv,
+  from,
+  to,
+  beam,
+  hot,
+  period = 10,
+}: {
+  lv: number
+  from: [number, number]
+  to: [number, number]
+  beam?: [P, P]
+  hot?: boolean
+  period?: number
+}) {
+  const gRef = useRef<SVGGElement | null>(null)
+  const hotRef = useRef(hot)
+  hotRef.current = hot
+
+  useEffect(() => {
+    const g = gRef.current
+    if (!g) return
+    const slots = [...g.querySelectorAll('[data-bf]')] as SVGPolygonElement[]
+    const legsFar = [...g.querySelectorAll('[data-lg-f]')] as SVGPolylineElement[]
+    const legsNear = [...g.querySelectorAll('[data-lg-n]')] as SVGPolylineElement[]
+    const eye = g.querySelector('[data-eye]') as SVGCircleElement
+    const beamPoly = g.querySelector('[data-bm]') as SVGPolygonElement
+    const beamLines = [...g.querySelectorAll('[data-bl]')] as SVGLineElement[]
+    const beamRing = g.querySelector('[data-br]') as SVGEllipseElement
+    const halo = g.querySelector('[data-hl]') as SVGEllipseElement
+
+    const D = period * 1000
+    const t0 = performance.now()
+    const yawRef = { v: Math.atan2(to[1] - from[1], to[0] - from[0]) }
+    let phase = 0
+    let last = t0
+    let raf = 0
+
+    const LEGH = 0.22
+    const BH = 0.16
+    const BL = 0.6
+    const BW = 0.24
+    // передние/задние × лево/право, фаза рыси: диагональные пары
+    const LEGS = [
+      { fx: 0.21, sy: 1, off: 0 },
+      { fx: 0.21, sy: -1, off: 0.5 },
+      { fx: -0.21, sy: 1, off: 0.5 },
+      { fx: -0.21, sy: -1, off: 0 },
+    ]
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const u = ((((now - t0) / D) % 2) + 2) % 2
+      const f = u < 1 ? u : 2 - u
+      const dir = u < 1 ? 1 : -1
+      const gx = from[0] + (to[0] - from[0]) * f
+      const gy = from[1] + (to[1] - from[1]) * f
+
+      const targetYaw = Math.atan2((to[1] - from[1]) * dir, (to[0] - from[0]) * dir)
+      let dy = targetYaw - yawRef.v
+      while (dy > Math.PI) dy -= 2 * Math.PI
+      while (dy < -Math.PI) dy += 2 * Math.PI
+      yawRef.v += dy * Math.min(1, dt * 5)
+      const yaw = yawRef.v
+      const cos = Math.cos(yaw)
+      const sin = Math.sin(yaw)
+
+      const turning = Math.abs(dy) > 0.3
+      if (!turning) phase += dt * 7.5
+      const bob = turning ? 0 : 0.012 * Math.sin(phase * 2)
+
+      const proj = (lx: number, ly: number, lz: number): P =>
+        iso(gx + lx * cos - ly * sin, gy + lx * sin + ly * cos, lv + lz)
+
+      // грани объёмных частей
+      interface Face {
+        points: P[]
+        fill: string
+        depth: number
+      }
+      const faces: Face[] = []
+      const emit = (cx: number, hl: number, hw: number, z0: number, z1: number, base: [number, number, number], top: string) => {
+        const lc: P[] = [
+          [cx + hl, hw],
+          [cx + hl, -hw],
+          [cx - hl, -hw],
+          [cx - hl, hw],
+        ]
+        const bp = lc.map(([lx, ly]) => proj(lx, ly, z0))
+        const tp = lc.map(([lx, ly]) => proj(lx, ly, z1))
+        for (let k = 0; k < 4; k++) {
+          const a = lc[k]
+          const b = lc[(k + 1) % 4]
+          const mx = (a[0] + b[0]) / 2 - cx
+          const my = (a[1] + b[1]) / 2
+          const nx = mx * cos - my * sin
+          const ny = mx * sin + my * cos
+          if (nx + ny <= 0.05) continue
+          const shade = 0.66 + 0.34 * Math.max(0, (nx - ny) / Math.SQRT2)
+          faces.push({
+            points: [bp[k], bp[(k + 1) % 4], tp[(k + 1) % 4], tp[k]],
+            fill: `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`,
+            depth: nx + ny + k * 0.001,
+          })
+        }
+        faces.push({ points: tp, fill: top, depth: 10 })
+      }
+      emit(0, BL / 2, BW / 2, LEGH + bob, LEGH + BH + bob, [26, 40, 64], 'rgb(52,74,105)') // корпус
+      emit(BL / 2 + 0.13, 0.11, 0.085, LEGH + 0.05 + bob, LEGH + 0.19 + bob, [26, 40, 64], 'rgb(45,65,92)') // голова
+      emit(0.02, 0.09, 0.075, LEGH + BH + bob, LEGH + BH + 0.07 + bob, [12, 22, 38], 'rgb(80,140,190)') // сенсор
+
+      faces.sort((a, b) => a.depth - b.depth)
+      faces.forEach((face, fi) => {
+        const el = slots[fi]
+        if (!el) return
+        el.setAttribute('points', pts(face.points))
+        el.setAttribute('fill', face.fill)
+        el.removeAttribute('display')
+        g.appendChild(el)
+      })
+      for (let fi = faces.length; fi < slots.length; fi++) slots[fi].setAttribute('display', 'none')
+
+      // лапы: рысь — дальняя пара под корпус, ближняя поверх
+      const legPts = LEGS.map((leg) => {
+        const c = (((phase / (2 * Math.PI)) + leg.off) % 1 + 1) % 1
+        let fxOff = 0
+        let fz = 0
+        if (!turning) {
+          if (c < 0.55) fxOff = 0.07 * (1 - (2 * c) / 0.55)
+          else {
+            const v = (c - 0.55) / 0.45
+            fxOff = -0.07 + 0.14 * v
+            fz = 0.055 * Math.sin(Math.PI * v)
+          }
+        }
+        const sideY = leg.sy * 0.125
+        const hip = proj(leg.fx, sideY * 0.9, LEGH + bob)
+        const knee = proj((leg.fx + leg.fx + fxOff) / 2 + (leg.fx > 0 ? -0.055 : 0.055), sideY, LEGH * 0.55 + bob * 0.5)
+        const foot = proj(leg.fx + fxOff, sideY * 1.05, fz)
+        const near = leg.sy * (cos - sin) > 0
+        return { near, d: `${hip[0].toFixed(1)},${hip[1].toFixed(1)} ${knee[0].toFixed(1)},${knee[1].toFixed(1)} ${foot[0].toFixed(1)},${foot[1].toFixed(1)}` }
+      })
+      const far = legPts.filter((l) => !l.near)
+      const near = legPts.filter((l) => l.near)
+      legsFar.forEach((el, i) => {
+        if (far[i]) {
+          el.setAttribute('points', far[i].d)
+          el.removeAttribute('display')
+          g.insertBefore(el, slots[0])
+        } else el.setAttribute('display', 'none')
+      })
+      legsNear.forEach((el, i) => {
+        if (near[i]) {
+          el.setAttribute('points', near[i].d)
+          el.removeAttribute('display')
+          g.appendChild(el)
+        } else el.setAttribute('display', 'none')
+      })
+
+      // глаз-сенсор на ближнем борту головы
+      const eyeSide = (cos - sin) > 0 ? 1 : -1
+      const [ex, ey] = proj(BL / 2 + 0.18, eyeSide * 0.09, LEGH + 0.12 + bob)
+      eye.setAttribute('cx', ex.toFixed(1))
+      eye.setAttribute('cy', ey.toFixed(1))
+      g.appendChild(eye)
+
+      // сканирующий луч с качанием
+      const showBeam = hotRef.current && !!beam
+      ;[beamPoly, ...beamLines, beamRing].forEach((el) => {
+        if (el) el.setAttribute('display', showBeam ? '' : 'none')
+      })
+      if (showBeam && beam) {
+        const nose = proj(BL / 2 + 0.26, 0, LEGH + 0.1 + bob)
+        const mx = (beam[0][0] + beam[1][0]) / 2
+        const my = (beam[0][1] + beam[1][1]) / 2
+        const dx = mx - nose[0]
+        const dyy = my - nose[1]
+        const len = Math.hypot(dx, dyy) || 1
+        const sw = Math.sin((now - t0) / 1300) * 16
+        const px = (-dyy / len) * sw
+        const py = (dx / len) * sw
+        const t1: P = [beam[0][0] + px, beam[0][1] + py]
+        const t2: P = [beam[1][0] + px, beam[1][1] + py]
+        beamPoly.setAttribute('points', pts([nose, t1, t2]))
+        beamLines[0].setAttribute('x1', nose[0].toFixed(1))
+        beamLines[0].setAttribute('y1', nose[1].toFixed(1))
+        beamLines[0].setAttribute('x2', t1[0].toFixed(1))
+        beamLines[0].setAttribute('y2', t1[1].toFixed(1))
+        beamLines[1].setAttribute('x1', nose[0].toFixed(1))
+        beamLines[1].setAttribute('y1', nose[1].toFixed(1))
+        beamLines[1].setAttribute('x2', t2[0].toFixed(1))
+        beamLines[1].setAttribute('y2', t2[1].toFixed(1))
+        beamRing.setAttribute('cx', ((t1[0] + t2[0]) / 2).toFixed(1))
+        beamRing.setAttribute('cy', ((t1[1] + t2[1]) / 2).toFixed(1))
+        g.appendChild(beamPoly)
+        beamLines.forEach((el) => g.appendChild(el))
+        g.appendChild(beamRing)
+      }
+
+      // кольцо ИИ-контроля и общая прозрачность
+      const [hx2, hy2] = iso(gx, gy, lv)
+      halo.setAttribute('cx', hx2.toFixed(1))
+      halo.setAttribute('cy', (hy2 - 8).toFixed(1))
+      halo.setAttribute('display', hotRef.current ? '' : 'none')
+      g.setAttribute('opacity', hotRef.current ? '1' : '0.3')
+
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
   return (
-    <g>
-      {hot && (
-        <>
-          {/* сканирующий луч с качанием по стене */}
-          <g>
-            {sweep ? (
-              <animateTransform
-                attributeName="transform"
-                type="rotate"
-                values={`${-sweep} ${hx} ${hy}; ${sweep} ${hx} ${hy}; ${-sweep} ${hx} ${hy}`}
-                dur="6s"
-                repeatCount="indefinite"
-              />
-            ) : null}
-            <polygon points={pts([[hx, hy], beam[0], beam[1]])} fill="rgba(255,69,58,0.2)" className="scan-pulse" />
-            <line x1={hx} y1={hy} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-            <line x1={hx} y1={hy} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-            {/* кольцо в точке сканирования */}
-            <ellipse cx={bx} cy={by} rx={8} ry={4.5} fill="none" stroke="rgba(255,140,130,0.75)" strokeWidth="1" className="animate-soft-pulse" />
-          </g>
-          {/* подсветка ИИ-контроля */}
-          <circle cx={x} cy={y - 8 * s} r={15 * s} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
-        </>
-      )}
-      <g transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`} opacity={hot ? 1 : 0.3} className="transition-opacity duration-500">
-        {/* лапы */}
-        {[-7.5, -3.5, 4.5, 7.5].map((lx) => (
-          <polyline
-            key={lx}
-            points={`${lx},-4 ${lx - 1.4},0.5 ${lx + 0.6},2.6`}
-            fill="none"
-            stroke="rgba(200,215,240,0.85)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ))}
-        {/* корпус и модуль датчиков */}
-        <rect x={-10} y={-11.5} width={19} height={7.5} rx={2.6} fill="#16233A" stroke="rgba(200,220,245,0.7)" strokeWidth="1" />
-        <rect x={-4} y={-14.5} width={7} height={3.5} rx={1.2} fill="#0B1524" stroke="rgba(150,205,255,0.6)" strokeWidth="0.8" />
-        {/* голова */}
-        <rect x={9} y={-13} width={6.5} height={5} rx={1.6} fill="#16233A" stroke="rgba(200,220,245,0.7)" strokeWidth="0.9" />
-        <circle cx={13.6} cy={-11.4} r={1.1} fill="#5AC8FA" />
-      </g>
+    <g ref={gRef} className="transition-opacity duration-500">
+      {[0, 1].map((i) => (
+        <polyline key={`f${i}`} data-lg-f={i} points="" fill="none" stroke="rgba(110,125,150,0.75)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+      {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+        <polygon key={i} data-bf={i} points="" stroke="rgba(195,218,248,0.4)" strokeWidth="0.6" strokeLinejoin="round" />
+      ))}
+      {[0, 1].map((i) => (
+        <polyline key={`n${i}`} data-lg-n={i} points="" fill="none" stroke="rgba(215,230,250,0.95)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      ))}
+      <circle data-eye cx={0} cy={0} r={1.4} fill="#5AC8FA" />
+      <ellipse data-hl cx={0} cy={0} rx={17} ry={7} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
+      <polygon data-bm points="" fill="rgba(255,69,58,0.2)" className="scan-pulse" />
+      <line data-bl stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      <line data-bl stroke="rgba(255,140,130,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      <ellipse data-br cx={0} cy={0} rx={8} ry={4.5} fill="none" stroke="rgba(255,140,130,0.75)" strokeWidth="1" className="animate-soft-pulse" />
     </g>
   )
 }
@@ -1708,12 +1892,10 @@ export function HeroInteractive() {
                         <Checkpoint hot={showSkud} open={showSupply} />
                         {/* фургон снабжения — въезжает через ворота и выезжает */}
                         {showSupply && <SupplyTruck />}
-                        {/* бионическая собака снаружи — сканирует фасад широким лучом вниз-вверх */}
-                        <RoboDog x={284.8} y={392} beam={[[339.8, 360.5], [323.4, 340.3]]} s={1.45} hot={showAI} sweep={22} />
+                        {/* бионическая собака снаружи — патрулирует вдоль фасада, сканирует лучом */}
+                        <RoboDog lv={-0.35} from={[3.1, 5.15]} to={[4.5, 5.05]} beam={[[339.8, 360.5], [323.4, 340.3]]} hot={showAI} period={12} />
                         {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, сканирует стену */}
-                        <g className="dog-patrol">
-                          <RoboDog x={267} y={141} beam={[[254.8, 95.2], [239.2, 98.8]]} s={1.45} hot={showAI} flip sweep={18} />
-                        </g>
+                        <RoboDog lv={3} from={[0.35, 2.4]} to={[1.6, 2.4]} beam={[[254.8, 95.2], [239.2, 98.8]]} hot={showAI} period={9} />
                         {/* квадрокоптер — сканирует здание сверху */}
                         <Drone hot={showAI} />
                       </g>
