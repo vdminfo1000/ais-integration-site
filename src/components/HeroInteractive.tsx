@@ -711,7 +711,7 @@ function Checkpoint({ hot, open }: { hot?: boolean; open?: boolean }) {
   const wB2 = lerp(lerp(b1, b2, 0.8), wB, 0.62)
   const post = iso(2.92, 6.6, lv)
   const bio = iso(2.02, 6.8, lv)
-  const armEnd: P = [post[0] - 36.5, post[1] - 13]
+  const armEnd: P = [post[0] - 36.0, post[1] - 27.8]
   return (
     <g>
       {/* будка охраны */}
@@ -757,19 +757,26 @@ function SupplyTruck() {
       <line x1={155} y1={402} x2={105} y2={370} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
       <g className="truck-run">
         {/* тень */}
-        <ellipse cx={0} cy={7} rx={21} ry={4.8} fill="rgba(0,0,0,0.3)" />
-        {/* колёса */}
-        {[-13, -5, 10].map((wx) => (
-          <circle key={wx} cx={wx} cy={4.5} r={2.7} fill="#0B1524" stroke="rgba(200,220,245,0.45)" strokeWidth="0.8" />
+        <ellipse cx={0} cy={9.5} rx={21} ry={4.6} fill="rgba(0,0,0,0.3)" />
+        {/* колёса по бортам */}
+        {[-13, 9].map((wx) => (
+          <g key={wx}>
+            <rect x={wx - 2.6} y={-11} width={5.2} height={3.4} rx={1.2} fill="#0B1524" />
+            <rect x={wx - 2.6} y={7.6} width={5.2} height={3.4} rx={1.2} fill="#0B1524" />
+          </g>
         ))}
-        {/* кузов-фургон */}
-        <rect x={-20} y={-10} width={24} height={13} rx={1.6} fill="#27405F" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
-        <rect x={-20} y={-4} width={24} height={2.4} fill="rgba(90,200,250,0.35)" />
-        {/* кабина со стеклом */}
-        <path d="M4 -8 L15 -5 L17 -1 L17 3 L4 3 Z" fill="#1B2E4A" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
-        <path d="M6.5 -6.6 L13 -4.6 L14.6 -1.6 L6.5 -1.6 Z" fill="rgba(140,200,255,0.55)" />
+        {/* боковая грань кузова — придаёт объём */}
+        <rect x={-19} y={-4} width={38} height={12} rx={3} fill="#15263E" />
+        {/* крыша */}
+        <rect x={-19} y={-10} width={38} height={13} rx={3} fill="#2C4A6E" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
+        {/* кабина и лобовое стекло (нос направлен в +x) */}
+        <rect x={10} y={-9} width={8} height={11} rx={2} fill="rgba(140,200,255,0.28)" />
+        <line x1={10} y1={-9} x2={10} y2={2} stroke="rgba(195,218,248,0.35)" strokeWidth="0.8" />
+        {/* задние двери и полоса на крыше */}
+        <line x1={-17.5} y1={-8.5} x2={-17.5} y2={1.5} stroke="rgba(195,218,248,0.3)" strokeWidth="0.8" />
+        <rect x={-16} y={-6.5} width={22} height={2.2} rx={1} fill="rgba(90,200,250,0.3)" />
         {/* проблесковый маячок */}
-        <circle cx={-8} cy={-11.6} r={1.6} fill="#FF9F0A" className="animate-soft-pulse" />
+        <circle cx={0} cy={-3.5} r={1.7} fill="#FF9F0A" className="animate-soft-pulse" />
       </g>
     </g>
   )

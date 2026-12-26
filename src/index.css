@@ -488,26 +488,29 @@
   5% {
     opacity: 1;
   }
-  20% {
+  18% {
     transform: translate(133px, 415px) rotate(27deg);
     opacity: 1;
   }
-  27% {
-    transform: translate(158px, 401px) rotate(-110deg);
+  23% {
+    transform: translate(168px, 392px) rotate(-31deg);
+  }
+  29% {
+    transform: translate(141px, 379px) rotate(-140deg);
   }
   35% {
-    transform: translate(108px, 371px) rotate(-153deg);
+    transform: translate(115px, 365px) rotate(-153deg);
   }
-  38% {
-    transform: translate(106px, 370px) rotate(-153deg);
+  37% {
+    transform: translate(114px, 364px) rotate(-153deg);
   }
-  52% {
-    transform: translate(106px, 370px) rotate(-153deg);
+  50% {
+    transform: translate(114px, 364px) rotate(-153deg);
   }
-  60% {
-    transform: translate(160px, 399px) rotate(27deg);
+  57% {
+    transform: translate(150px, 390px) rotate(27deg);
   }
-  67% {
+  64% {
     transform: translate(133px, 415px) rotate(27deg);
   }
   85% {
@@ -532,10 +535,10 @@
 /* Шлагбаум КПП: открывается на въезд и выезд фургона */
 @keyframes barrierArm {
   0%,
-  15% {
+  14% {
     transform: rotate(0deg);
   }
-  21%,
+  20%,
   62% {
     transform: rotate(80deg);
   }
