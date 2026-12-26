@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronRight, Layers, ShieldCheck, Activity } from 'lucide-react'
+import { ChevronRight, Layers, ShieldCheck, Activity, Truck } from 'lucide-react'
 import { type LifecycleStage } from '../data/content'
 import { useContent } from '../data/ContentContext'
 import { Tilt3D } from './Tilt3D'
@@ -743,6 +743,33 @@ function Checkpoint({ hot }: { hot?: boolean }) {
   )
 }
 
+/** Фургон снабжения: подъезжает по дороге, въезжает через ворота КПП, разгружается и выезжает. */
+function SupplyTruck() {
+  return (
+    <g>
+      {/* осевые линии подъездной дороги и внутриплощадочного проезда */}
+      <line x1={-70} y1={312} x2={133} y2={415} stroke="rgba(255,255,255,0.10)" strokeWidth="1.4" strokeDasharray="9 8" />
+      <line x1={150} y1={405} x2={190} y2={378} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
+      <g className="truck-run">
+        {/* тень */}
+        <ellipse cx={0} cy={7} rx={21} ry={4.8} fill="rgba(0,0,0,0.3)" />
+        {/* колёса */}
+        {[-13, -5, 10].map((wx) => (
+          <circle key={wx} cx={wx} cy={4.5} r={2.7} fill="#0B1524" stroke="rgba(200,220,245,0.45)" strokeWidth="0.8" />
+        ))}
+        {/* кузов-фургон */}
+        <rect x={-20} y={-10} width={24} height={13} rx={1.6} fill="#27405F" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
+        <rect x={-20} y={-4} width={24} height={2.4} fill="rgba(90,200,250,0.35)" />
+        {/* кабина со стеклом */}
+        <path d="M4 -8 L15 -5 L17 -1 L17 3 L4 3 Z" fill="#1B2E4A" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
+        <path d="M6.5 -6.6 L13 -4.6 L14.6 -1.6 L6.5 -1.6 Z" fill="rgba(140,200,255,0.55)" />
+        {/* проблесковый маячок */}
+        <circle cx={-8} cy={-11.6} r={1.6} fill="#FF9F0A" className="animate-soft-pulse" />
+      </g>
+    </g>
+  )
+}
+
 /** Бионическая собака-робот со сканирующим лучом. */
 function RoboDog({ x, y, beam, s = 1, hot, flip, sweep }: { x: number; y: number; beam: [P, P]; s?: number; hot?: boolean; flip?: boolean; sweep?: number }) {
   const hx = x + (flip ? -9 : 9) * s
@@ -858,6 +885,7 @@ export function HeroInteractive() {
   const [showTelemetry, setShowTelemetry] = useState(true)
   const [showSkud, setShowSkud] = useState(true)
   const [showAI, setShowAI] = useState(true)
+  const [showSupply, setShowSupply] = useState(true)
 
   const activeStage =
     hero.stages.find((stage) => stage.id === activeId) ?? hero.stages[0]
@@ -957,7 +985,7 @@ export function HeroInteractive() {
               <div className="lg:col-span-7">
                 <div className="relative rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.04] to-transparent p-4 sm:p-6">
                   <svg
-                    viewBox="0 0 620 470"
+                    viewBox="0 0 620 480"
                     className="mx-auto h-72 w-full sm:h-[26rem]"
                     fill="none"
                     role="img"
@@ -985,19 +1013,19 @@ export function HeroInteractive() {
 
                     {/* Плоскость-основание с разбивочной сеткой и маркировкой осей */}
                     <polygon
-                      points={pts([iso(-0.7, -0.7, -0.4), iso(5.7, -0.7, -0.4), iso(5.7, 6.7, -0.4), iso(-0.7, 6.7, -0.4)])}
+                      points={pts([iso(-1.3, -1.3, -0.4), iso(6.3, -1.3, -0.4), iso(6.3, 7.3, -0.4), iso(-1.3, 7.3, -0.4)])}
                       fill="rgba(255,255,255,0.025)"
                       stroke="rgba(255,255,255,0.12)"
                       strokeWidth="1"
                     />
                     {Array.from({ length: GX + 1 }, (_, g) => {
-                      const [ax, ay] = iso(g, -0.7, -0.4)
-                      const [bx, by] = iso(g, 6.4, -0.4)
+                      const [ax, ay] = iso(g, -1.3, -0.4)
+                      const [bx, by] = iso(g, 7.2, -0.4)
                       return <line key={g} x1={ax} y1={ay} x2={bx} y2={by} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
                     })}
                     {Array.from({ length: GY + 1 }, (_, g) => {
-                      const [cx, cy] = iso(-0.7, g, -0.4)
-                      const [dx, dy2] = iso(6.0, g, -0.4)
+                      const [cx, cy] = iso(-1.3, g, -0.4)
+                      const [dx, dy2] = iso(6.3, g, -0.4)
                       return <line key={g} x1={cx} y1={cy} x2={dx} y2={dy2} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
                     })}
                     {/* осевые марки: 1–6 с юга, А–Д с востока */}
@@ -1041,7 +1069,7 @@ export function HeroInteractive() {
                     {/* Башня: каркас, перегородки, остекление, плоская кровля */}
                     <g
                       className="transition-opacity duration-500"
-                      style={{ opacity: showStructure ? 1 : 0.14 }}
+                      style={{ opacity: activeId === 'build' || showStructure ? 1 : 0.14 }}
                     >
                       <Slab
                         level={0}
@@ -1201,6 +1229,8 @@ export function HeroInteractive() {
                         <FenceCamera gx={5.7} gy={2.2} aim={[380, 300]} hot={showSkud} />
                         <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} hot={showSkud} />
                         <Checkpoint hot={showSkud} />
+                        {/* фургон снабжения — въезжает через ворота и выезжает */}
+                        {showSupply && <SupplyTruck />}
                         {/* бионическая собака снаружи — сканирует фасад */}
                         <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} s={1.45} hot={showAI} />
                         {/* бионическая собака внутри — патрулирует левую часть 4-го этажа, сканирует стену */}
@@ -1217,15 +1247,19 @@ export function HeroInteractive() {
                   <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowStructure((prev) => !prev)}
+                      onClick={() =>
+                        activeId === 'build'
+                          ? setShowSupply((prev) => !prev)
+                          : setShowStructure((prev) => !prev)
+                      }
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all ${
-                        showStructure
+                        (activeId === 'build' ? showSupply : showStructure)
                           ? 'bg-white/15 text-white'
                           : 'bg-white/[0.04] text-white/40 hover:text-white/70'
                       }`}
                     >
-                      <Layers className="h-3.5 w-3.5" />
-                      {hero.layerButtons.structure}
+                      {activeId === 'build' ? <Truck className="h-3.5 w-3.5" /> : <Layers className="h-3.5 w-3.5" />}
+                      {activeId === 'build' ? 'Снабжение' : hero.layerButtons.structure}
                     </button>
                     <button
                       type="button"

@@ -479,6 +479,53 @@
   animation: dogPatrol 9s ease-in-out infinite;
 }
 
+/* Фургон снабжения: заезд через КПП, разгрузка, выезд */
+@keyframes truckRun {
+  0% {
+    transform: translate(-70px, 312px) rotate(27deg);
+    opacity: 0;
+  }
+  5% {
+    opacity: 1;
+  }
+  20% {
+    transform: translate(133px, 415px) rotate(27deg);
+    opacity: 1;
+  }
+  27% {
+    transform: translate(163px, 398px) rotate(-28deg);
+  }
+  34% {
+    transform: translate(186px, 382px) rotate(-28deg);
+  }
+  50% {
+    transform: translate(186px, 382px) rotate(-28deg);
+  }
+  58% {
+    transform: translate(160px, 398px) rotate(-28deg);
+  }
+  65% {
+    transform: translate(133px, 415px) rotate(27deg);
+  }
+  85% {
+    transform: translate(370px, 528px) rotate(27deg);
+    opacity: 1;
+  }
+  87% {
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-70px, 312px) rotate(27deg);
+    opacity: 0;
+  }
+}
+
+.truck-run {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: truckRun 14s linear infinite;
+}
+
 /* Мигающая кнопка при входящем звонке (синий ↔ красный) */
 @keyframes callBlink {
   0%,
