@@ -1411,20 +1411,20 @@ export function HeroInteractive() {
                     {activeId === 'design' && (
                       <g>
                         {['Коллизии', 'ИИ нормконтроль', 'Смета', 'Экспертиза'].map((label, i) => {
-                          const ly = 124 + i * 26
+                          const ly = 42 + i * 27
                           return (
                             <g key={label} className="design-label" style={{ animationDelay: `${0.25 + i * 0.7}s` }}>
                               {/* стеклянная кнопка */}
-                              <rect x={14} y={ly - 9} width={124} height={18} rx={9} fill="rgba(12,20,34,0.82)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
-                              <rect x={16.5} y={ly - 7.5} width={119} height={7} rx={4.5} fill="rgba(255,255,255,0.09)" />
-                              <line x1={20} y1={ly - 8.6} x2={132} y2={ly - 8.6} stroke="rgba(255,255,255,0.3)" strokeWidth="0.6" />
+                              <rect x={10} y={ly - 10.5} width={146} height={21} rx={10.5} fill="rgba(12,20,34,0.85)" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" />
+                              <rect x={12.5} y={ly - 8.8} width={141} height={8} rx={5} fill="rgba(255,255,255,0.1)" />
+                              <line x1={17} y1={ly - 10} x2={149} y2={ly - 10} stroke="rgba(255,255,255,0.32)" strokeWidth="0.7" />
                               {/* круг галочки */}
-                              <circle cx={26} cy={ly} r={6.2} fill="rgba(48,209,88,0.14)" stroke="rgba(48,209,88,0.7)" strokeWidth="1" />
+                              <circle cx={24} cy={ly} r={7} fill="rgba(48,209,88,0.14)" stroke="rgba(48,209,88,0.7)" strokeWidth="1.1" />
                               <path
                                 className="design-check"
-                                d={`M22.6 ${ly} l2.6 2.8 l4.6 -5.4`}
+                                d={`M20.2 ${ly} l3 3.2 l5.4 -6.2`}
                                 stroke="#30D158"
-                                strokeWidth="1.8"
+                                strokeWidth="2"
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
                                 fill="none"
@@ -1432,11 +1432,12 @@ export function HeroInteractive() {
                               />
                               <text
                                 x={37}
-                                y={ly + 3.2}
-                                fontSize="10"
-                                fill="rgba(255,255,255,0.85)"
-                                fontFamily="ui-monospace, monospace"
-                                letterSpacing="0.4"
+                                y={ly + 4}
+                                fontSize="11.5"
+                                fontWeight="600"
+                                fill="rgba(255,255,255,0.95)"
+                                fontFamily="system-ui, -apple-system, sans-serif"
+                                letterSpacing="0.3"
                               >
                                 {label}
                               </text>
