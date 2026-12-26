@@ -1064,14 +1064,15 @@ function Drone({ hot }: { hot?: boolean }) {
   )
 }
 
-/** Дерево благоустройства: ствол и крона на отметке земли. */
+/** Дерево благоустройства: ствол и объёмная крона из двух эллипсов. */
 function Tree({ gx, gy, s = 1 }: { gx: number; gy: number; s?: number }) {
   const [x, y] = iso(gx, gy, -0.35)
   return (
     <g>
-      <line x1={x} y1={y} x2={x} y2={y - 9 * s} stroke="rgba(170,130,90,0.7)" strokeWidth={1.5 * s} />
-      <ellipse cx={x} cy={y - 12 * s} rx={6.5 * s} ry={4.6 * s} fill="rgba(48,209,88,0.3)" stroke="rgba(48,209,88,0.55)" strokeWidth="0.9" />
-      <ellipse cx={x - 1.8 * s} cy={y - 14 * s} rx={3.6 * s} ry={2.6 * s} fill="rgba(130,225,140,0.35)" />
+      <ellipse cx={x} cy={y} rx={5.5 * s} ry={2.4 * s} fill="rgba(0,0,0,0.28)" />
+      <line x1={x} y1={y} x2={x} y2={y - 13 * s} stroke="rgba(150,105,60,0.9)" strokeWidth={2 * s} strokeLinecap="round" />
+      <ellipse cx={x} cy={y - 16 * s} rx={9.5 * s} ry={6.5 * s} fill="rgba(52,168,83,0.75)" stroke="rgba(120,220,120,0.8)" strokeWidth="1" />
+      <ellipse cx={x - 2.5 * s} cy={y - 19.5 * s} rx={5 * s} ry={3.6 * s} fill="rgba(140,230,140,0.65)" />
     </g>
   )
 }
@@ -1079,43 +1080,59 @@ function Tree({ gx, gy, s = 1 }: { gx: number; gy: number; s?: number }) {
 /** Низкий кустарник на газоне. */
 function Bush({ gx, gy }: { gx: number; gy: number }) {
   const [x, y] = iso(gx, gy, -0.35)
-  return <ellipse cx={x} cy={y - 3} rx={4.2} ry={2.7} fill="rgba(48,209,88,0.28)" stroke="rgba(48,209,88,0.5)" strokeWidth="0.7" />
+  return (
+    <g>
+      <ellipse cx={x} cy={y - 4} rx={5.5} ry={3.6} fill="rgba(52,168,83,0.7)" stroke="rgba(120,220,120,0.7)" strokeWidth="0.8" />
+      <ellipse cx={x - 1.5} cy={y - 6} rx={3} ry={2.2} fill="rgba(140,230,140,0.55)" />
+    </g>
+  )
 }
 
-/** Плоская площадка земли: газон или тротуар. */
-function GroundPatch({ x0, y0, x1, y1, fill, stroke }: { x0: number; y0: number; x1: number; y1: number; fill: string; stroke: string }) {
+/** Плоская площадка земли: газон, тротуар или асфальт. */
+function GroundPatch({ x0, y0, x1, y1, fill, stroke, sw = 1 }: { x0: number; y0: number; x1: number; y1: number; fill: string; stroke: string; sw?: number }) {
   return (
     <polygon
       points={pts([iso(x0, y0, -0.35), iso(x1, y0, -0.35), iso(x1, y1, -0.35), iso(x0, y1, -0.35)])}
       fill={fill}
       stroke={stroke}
-      strokeWidth="0.8"
+      strokeWidth={sw}
     />
   )
 }
 
-const LAWN = { fill: 'rgba(48,209,88,0.11)', stroke: 'rgba(48,209,88,0.38)' }
-const PAVE = { fill: 'rgba(205,220,240,0.13)', stroke: 'rgba(255,255,255,0.2)' }
+const LAWN = { fill: 'rgba(52,168,83,0.22)', stroke: 'rgba(120,220,120,0.55)' }
+const PAVE = { fill: 'rgba(215,226,242,0.3)', stroke: 'rgba(240,246,255,0.5)', sw: 1.1 }
+const ASPHALT = { fill: 'rgba(90,100,115,0.55)', stroke: 'rgba(180,195,215,0.5)', sw: 1.1 }
+
+/** Припаркованный автомобиль: кузов + кабина, вид в изометрии. */
+function ParkedCar({ gx, gy, top, side }: { gx: number; gy: number; top: string; side: string }) {
+  return (
+    <g>
+      <Box g0x={gx} g0y={gy} w={0.95} d={0.42} lv={-0.36} h={0.18} topFill={top} swFill={side} seFill={side} />
+      <Box g0x={gx + 0.22} g0y={gy + 0.04} w={0.45} d={0.34} lv={-0.18} h={0.15} topFill="rgba(40,55,75,0.85)" swFill="rgba(25,35,50,0.8)" seFill="rgba(25,35,50,0.8)" />
+    </g>
+  )
+}
 
 /** Благоустройство за зданием и слева (рисуется до башни). */
 function SiteAmenitiesBack() {
   return (
     <g>
       {/* газоны */}
-      <GroundPatch x0={-1.2} y0={-1.25} x1={4.9} y1={-0.35} {...LAWN} />
+      <GroundPatch x0={-1.25} y0={-1.25} x1={4.95} y1={-0.35} {...LAWN} />
       <GroundPatch x0={-1.25} y0={-0.35} x1={-0.75} y1={6.0} {...LAWN} />
       <GroundPatch x0={5.1} y0={-0.35} x1={6.25} y1={4.5} {...LAWN} />
       {/* тротуар вдоль левой грани */}
-      <GroundPatch x0={-0.7} y0={-0.35} x1={-0.3} y1={6.0} {...PAVE} />
+      <GroundPatch x0={-0.7} y0={-0.35} x1={-0.3} y1={6.05} {...PAVE} />
       {/* деревья */}
-      <Tree gx={0.9} gy={-0.85} s={0.9} />
-      <Tree gx={2.5} gy={-0.95} s={1} />
-      <Tree gx={4.1} gy={-0.8} s={0.85} />
-      <Tree gx={-1.0} gy={0.9} s={0.95} />
-      <Tree gx={-1.0} gy={2.6} s={1.05} />
-      <Tree gx={-1.0} gy={4.4} s={0.9} />
-      <Tree gx={5.7} gy={1.0} s={0.9} />
-      <Tree gx={5.7} gy={3.2} s={1} />
+      <Tree gx={0.9} gy={-0.85} s={1} />
+      <Tree gx={2.5} gy={-0.95} s={1.1} />
+      <Tree gx={4.1} gy={-0.8} s={0.95} />
+      <Tree gx={-1.0} gy={0.9} s={1.05} />
+      <Tree gx={-1.0} gy={2.6} s={1.15} />
+      <Tree gx={-1.0} gy={4.4} s={1} />
+      <Tree gx={5.7} gy={1.0} s={1} />
+      <Tree gx={5.7} gy={3.2} s={1.1} />
       {/* кусты вдоль левого тротуара */}
       <Bush gx={-0.5} gy={1.6} />
       <Bush gx={-0.5} gy={3.6} />
@@ -1126,34 +1143,44 @@ function SiteAmenitiesBack() {
 
 /** Благоустройство перед зданием: площадь у входа, тротуар, парковка (рисуется после башни). */
 function SiteAmenitiesFront() {
-  const stalls = [5.25, 5.85, 6.45]
+  const stalls = [5.1, 5.65, 6.2, 6.75]
   const cars = [
-    { gy: 4.72, top: 'rgba(200,214,235,0.55)', a: 'rgba(150,165,190,0.5)', b: 'rgba(120,135,160,0.55)' },
-    { gy: 5.32, top: 'rgba(90,160,235,0.55)', a: 'rgba(60,110,180,0.55)', b: 'rgba(45,90,150,0.6)' },
-    { gy: 6.52, top: 'rgba(235,175,90,0.55)', a: 'rgba(190,130,55,0.55)', b: 'rgba(160,105,40,0.6)' },
+    { gy: 4.62, top: 'rgba(230,90,80,0.9)', side: 'rgba(160,55,50,0.85)' },
+    { gy: 5.72, top: 'rgba(90,155,235,0.9)', side: 'rgba(55,100,175,0.85)' },
+    { gy: 6.77, top: 'rgba(230,230,235,0.9)', side: 'rgba(160,160,170,0.85)' },
   ]
   return (
     <g>
-      {/* площадь перед входом и боковые проходы у подиума */}
+      {/* площадь перед входом и проходы у подиума */}
       <GroundPatch x0={-0.6} y0={4.55} x1={1.0} y1={6.02} {...PAVE} />
       <GroundPatch x0={3.0} y0={4.55} x1={4.5} y1={6.02} {...PAVE} />
       {/* тротуар вдоль переднего края */}
       <GroundPatch x0={-1.25} y0={6.05} x1={6.28} y1={7.25} {...PAVE} />
-      {/* парковка: асфальт и разметка карманов */}
-      <GroundPatch x0={4.55} y0={4.6} x1={6.25} y1={7.15} fill="rgba(255,255,255,0.07)" stroke="rgba(255,255,255,0.22)" />
+      {/* парковка: асфальт, разметка карманов, знак P */}
+      <GroundPatch x0={4.55} y0={4.55} x1={6.25} y1={7.2} {...ASPHALT} />
       {stalls.map((gy) => {
-        const [x1, y1] = iso(4.75, gy, -0.35)
-        const [x2, y2] = iso(6.1, gy, -0.35)
-        return <line key={gy} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.4)" strokeWidth="0.9" />
+        const [x1, y1] = iso(4.62, gy, -0.35)
+        const [x2, y2] = iso(6.2, gy, -0.35)
+        return <line key={gy} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.75)" strokeWidth="1.1" />
       })}
       {cars.map((c) => (
-        <Box key={c.gy} g0x={4.8} g0y={c.gy} w={1.15} d={0.45} lv={-0.36} h={0.16} topFill={c.top} swFill={c.a} seFill={c.b} />
+        <ParkedCar key={c.gy} gx={5.22} gy={c.gy} top={c.top} side={c.side} />
       ))}
+      {(() => {
+        const [x, y] = iso(4.85, 5.38, -0.35)
+        return (
+          <g>
+            <line x1={x} y1={y} x2={x} y2={y - 14} stroke="rgba(200,215,235,0.8)" strokeWidth="1.4" />
+            <rect x={x - 5.5} y={y - 24} width={11} height={11} rx={1.5} fill="#2E6BE6" stroke="rgba(255,255,255,0.8)" strokeWidth="1" />
+            <text x={x} y={y - 15.5} fontSize="8" fontWeight="700" fill="#FFFFFF" textAnchor="middle">P</text>
+          </g>
+        )
+      })()}
       {/* озеленение у входа */}
-      <Tree gx={0.2} gy={5.3} s={0.95} />
-      <Tree gx={3.9} gy={5.4} s={0.9} />
-      <Bush gx={0.6} gy={6.35} />
-      <Bush gx={3.4} gy={6.35} />
+      <Tree gx={0.2} gy={5.35} s={1.1} />
+      <Tree gx={3.9} gy={5.45} s={1} />
+      <Bush gx={0.55} gy={6.4} />
+      <Bush gx={3.45} gy={6.4} />
     </g>
   )
 }
