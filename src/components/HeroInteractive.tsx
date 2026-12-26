@@ -1104,12 +1104,76 @@ const LAWN = { fill: 'rgba(52,168,83,0.22)', stroke: 'rgba(120,220,120,0.55)' }
 const PAVE = { fill: 'rgba(215,226,242,0.3)', stroke: 'rgba(240,246,255,0.5)', sw: 1.1 }
 const ASPHALT = { fill: 'rgba(90,100,115,0.55)', stroke: 'rgba(180,195,215,0.5)', sw: 1.1 }
 
-/** Припаркованный автомобиль: кузов + кабина, вид в изометрии. */
-function ParkedCar({ gx, gy, top, side }: { gx: number; gy: number; top: string; side: string }) {
+/** Припаркованный автомобиль: колёса, кузов, кабина/клин-нос, решётка. */
+function ParkedCar({
+  gx,
+  gy,
+  cfg,
+}: {
+  gx: number
+  gy: number
+  cfg: {
+    w: number
+    d: number
+    h: number
+    top: string
+    side: string
+    cab: { x: number; w: number; h: number; top: string }
+    wedge?: boolean
+    grille?: boolean
+  }
+}) {
+  const lv = -0.36
+  const wheels: [number, number][] = [
+    [gx + 0.14, gy + cfg.d - 0.02],
+    [gx + cfg.w - 0.14, gy + cfg.d - 0.02],
+    [gx + cfg.w - 0.02, gy + 0.12],
+    [gx + cfg.w - 0.02, gy + cfg.d - 0.14],
+  ]
   return (
     <g>
-      <Box g0x={gx} g0y={gy} w={0.95} d={0.42} lv={-0.36} h={0.18} topFill={top} swFill={side} seFill={side} />
-      <Box g0x={gx + 0.22} g0y={gy + 0.04} w={0.45} d={0.34} lv={-0.18} h={0.15} topFill="rgba(40,55,75,0.85)" swFill="rgba(25,35,50,0.8)" seFill="rgba(25,35,50,0.8)" />
+      {wheels.map(([px, py], i) => {
+        const [x, y] = iso(px, py, lv)
+        return <ellipse key={i} cx={x} cy={y} rx={2.6} ry={1.6} fill="rgba(8,10,14,0.9)" />
+      })}
+      <Box g0x={gx} g0y={gy} w={cfg.w} d={cfg.d} lv={lv} h={cfg.h} topFill={cfg.top} swFill={cfg.side} seFill={cfg.side} />
+      {cfg.wedge && (
+        <polygon
+          points={pts([
+            iso(gx + cfg.w, gy, lv + cfg.h * 0.4),
+            iso(gx + cfg.w, gy + cfg.d, lv + cfg.h * 0.4),
+            iso(gx + cfg.cab.x + cfg.cab.w, gy + cfg.d, lv + cfg.h + cfg.cab.h),
+            iso(gx + cfg.cab.x + cfg.cab.w, gy, lv + cfg.h + cfg.cab.h),
+          ])}
+          fill={cfg.top}
+          stroke="rgba(255,255,255,0.3)"
+          strokeWidth="0.8"
+        />
+      )}
+      <Box
+        g0x={gx + cfg.cab.x}
+        g0y={gy + 0.04}
+        w={cfg.cab.w}
+        d={cfg.d - 0.08}
+        lv={lv + cfg.h}
+        h={cfg.cab.h}
+        topFill={cfg.cab.top}
+        swFill="rgba(20,28,40,0.85)"
+        seFill="rgba(20,28,40,0.85)"
+      />
+      {cfg.grille && (
+        <polygon
+          points={pts([
+            iso(gx + cfg.w, gy + cfg.d * 0.28, lv + 0.02),
+            iso(gx + cfg.w, gy + cfg.d * 0.72, lv + 0.02),
+            iso(gx + cfg.w, gy + cfg.d * 0.72, lv + 0.11),
+            iso(gx + cfg.w, gy + cfg.d * 0.28, lv + 0.11),
+          ])}
+          fill="rgba(235,240,245,0.95)"
+          stroke="rgba(255,255,255,0.7)"
+          strokeWidth="0.6"
+        />
+      )}
     </g>
   )
 }
@@ -1145,9 +1209,18 @@ function SiteAmenitiesBack() {
 function SiteAmenitiesFront() {
   const stalls = [5.1, 5.65, 6.2, 6.75]
   const cars = [
-    { gy: 4.62, top: 'rgba(230,90,80,0.9)', side: 'rgba(160,55,50,0.85)' },
-    { gy: 5.72, top: 'rgba(90,155,235,0.9)', side: 'rgba(55,100,175,0.85)' },
-    { gy: 6.77, top: 'rgba(230,230,235,0.9)', side: 'rgba(160,160,170,0.85)' },
+    {
+      gy: 4.6,
+      cfg: { w: 1.02, d: 0.5, h: 0.24, top: 'rgba(34,36,42,0.95)', side: 'rgba(18,20,26,0.92)', cab: { x: 0.26, w: 0.52, h: 0.16, top: 'rgba(95,105,118,0.85)' }, grille: true },
+    },
+    {
+      gy: 5.72,
+      cfg: { w: 0.98, d: 0.46, h: 0.14, top: 'rgba(228,42,36,0.92)', side: 'rgba(165,26,22,0.9)', cab: { x: 0.1, w: 0.4, h: 0.15, top: 'rgba(35,40,50,0.9)' } },
+    },
+    {
+      gy: 6.76,
+      cfg: { w: 1.0, d: 0.46, h: 0.12, top: 'rgba(248,208,40,0.92)', side: 'rgba(195,152,20,0.9)', cab: { x: 0.22, w: 0.42, h: 0.16, top: 'rgba(35,40,50,0.9)' }, wedge: true },
+    },
   ]
   return (
     <g>
@@ -1164,7 +1237,7 @@ function SiteAmenitiesFront() {
         return <line key={gy} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(255,255,255,0.75)" strokeWidth="1.1" />
       })}
       {cars.map((c) => (
-        <ParkedCar key={c.gy} gx={5.22} gy={c.gy} top={c.top} side={c.side} />
+        <ParkedCar key={c.gy} gx={5.15} gy={c.gy} cfg={c.cfg} />
       ))}
       {(() => {
         const [x, y] = iso(4.85, 5.38, -0.35)
