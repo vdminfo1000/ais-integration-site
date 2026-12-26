@@ -1302,33 +1302,41 @@ function Drone({ hot }: { hot?: boolean }) {
     <g>
       {hot && (
         <>
-          {/* веер луча обметает всю правую часть, сам луч быстро мерцает */}
-          <g>
-            <animateTransform
-              attributeName="transform"
-              type="rotate"
-              values={`-30 ${cx} ${cy + 13}; 30 ${cx} ${cy + 13}; -30 ${cx} ${cy + 13}`}
-              dur="4.5s"
-              repeatCount="indefinite"
-            />
-            <g>
-              <animate
-                attributeName="opacity"
-                values="1;0.12;1"
-                keyTimes="0;0.5;1"
-                calcMode="discrete"
-                dur="0.55s"
-                repeatCount="indefinite"
-              />
-              <polygon
-                points={pts([[cx - 6, cy + 13], [346, 146], [458, 182], [cx + 6, cy + 13]])}
-                fill="rgba(255,69,58,0.16)"
-              />
-              <line x1={cx - 6} y1={cy + 13} x2={346} y2={146} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-              <line x1={cx + 6} y1={cy + 13} x2={458} y2={182} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
-              <line x1={cx} y1={cy + 13} x2={404} y2={164} stroke="rgba(255,170,160,0.9)" strokeWidth="1.1" strokeDasharray="3 5" className="mep-flow" />
-              <ellipse cx={404} cy={164} rx={44} ry={12} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
-              <ellipse cx={404} cy={164} rx={16} ry={5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+          {/* веер луча обметает правую часть крыши и обрезан её контуром, луч мерцает */}
+          <clipPath id="droneRoofClip">
+            <polygon points={pts([iso(0, 0, FLOORS), iso(GX, 0, FLOORS), iso(GX, GY, FLOORS), iso(0, GY, FLOORS)])} />
+            <circle cx={cx} cy={cy + 13} r={14} />
+          </clipPath>
+          <g clipPath="url(#droneRoofClip)">
+            <g transform={`translate(${cx} ${cy + 13})`}>
+              <g>
+                <animateTransform
+                  attributeName="transform"
+                  type="rotate"
+                  values="-42; 42; -42"
+                  dur="5s"
+                  repeatCount="indefinite"
+                />
+                <g>
+                  <animate
+                    attributeName="opacity"
+                    values="1;0.1;1"
+                    keyTimes="0;0.45;1"
+                    calcMode="discrete"
+                    dur="0.32s"
+                    repeatCount="indefinite"
+                  />
+                  <polygon
+                    points="0,0 20.6,82.5 -5.9,84.8"
+                    fill="rgba(255,69,58,0.16)"
+                  />
+                  <line x1={0} y1={0} x2={20.6} y2={82.5} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+                  <line x1={0} y1={0} x2={-5.9} y2={84.8} stroke="rgba(255,140,130,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+                  <line x1={0} y1={0} x2={7.3} y2={83.7} stroke="rgba(255,170,160,0.9)" strokeWidth="1.1" strokeDasharray="3 5" className="mep-flow" />
+                  <ellipse cx={7.3} cy={83.7} rx={24} ry={7.5} fill="none" stroke="rgba(255,140,130,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
+                  <ellipse cx={7.3} cy={83.7} rx={13} ry={4.5} fill="rgba(255,69,58,0.35)" className="animate-soft-pulse" />
+                </g>
+              </g>
             </g>
           </g>
           {/* подсветка ИИ-контроля */}
