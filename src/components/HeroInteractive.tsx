@@ -575,7 +575,7 @@ function MepRisers({ flow }: { flow: boolean }) {
 /** Башенный кран на заднем плане площадки. */
 function TowerCrane() {
   const mast: ReactNode[] = []
-  for (let y = 30; y < 198; y += 12) {
+  for (let y = 14; y < 198; y += 12) {
     mast.push(
       <line key={`a${y}`} x1={136} y1={y} x2={144} y2={y + 12} stroke="rgba(150,165,190,0.4)" strokeWidth="0.9" />,
       <line key={`b${y}`} x1={144} y1={y} x2={136} y2={y + 12} stroke="rgba(150,165,190,0.26)" strokeWidth="0.9" />,
@@ -584,7 +584,7 @@ function TowerCrane() {
   const jib: ReactNode[] = []
   for (let x = 142; x < 428; x += 14) {
     jib.push(
-      <line key={x} x1={x} y1={26} x2={x + 14} y2={31} stroke="rgba(150,165,190,0.38)" strokeWidth="0.9" />,
+      <line key={x} x1={x} y1={12} x2={x + 14} y2={17} stroke="rgba(150,165,190,0.38)" strokeWidth="0.9" />,
     )
   }
   return (
@@ -592,25 +592,25 @@ function TowerCrane() {
       {/* опорная плита */}
       <rect x={130} y={209} width={20} height={7} rx={1.5} fill="rgba(20,32,50,0.8)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.8" />
       {/* решётчатая башня */}
-      <line x1={136} y1={210} x2={136} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
-      <line x1={144} y1={210} x2={144} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      <line x1={136} y1={210} x2={136} y2={12} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      <line x1={144} y1={210} x2={144} y2={12} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
       {mast}
       {/* оголовок и оттяжки */}
-      <line x1={140} y1={26} x2={140} y2={8} stroke="rgba(150,165,190,0.55)" strokeWidth="1.4" />
-      <line x1={140} y1={10} x2={290} y2={25} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
-      <line x1={140} y1={10} x2={428} y2={26} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
-      <line x1={140} y1={10} x2={98} y2={25} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      <line x1={140} y1={12} x2={140} y2={1} stroke="rgba(150,165,190,0.55)" strokeWidth="1.4" />
+      <line x1={140} y1={3} x2={290} y2={11} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      <line x1={140} y1={3} x2={428} y2={12} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
+      <line x1={140} y1={3} x2={98} y2={11} stroke="rgba(170,190,215,0.4)" strokeWidth="0.9" />
       {/* стрела и противострела */}
-      <line x1={96} y1={26} x2={430} y2={26} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
-      <line x1={140} y1={31} x2={430} y2={31} stroke="rgba(150,165,190,0.35)" strokeWidth="1.1" />
+      <line x1={96} y1={12} x2={430} y2={12} stroke="rgba(150,165,190,0.55)" strokeWidth="1.6" />
+      <line x1={140} y1={17} x2={430} y2={17} stroke="rgba(150,165,190,0.35)" strokeWidth="1.1" />
       {jib}
       {/* противовес */}
-      <rect x={94} y={26} width={10} height={14} rx={1} fill="rgba(18,28,44,0.85)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
+      <rect x={94} y={12} width={10} height={14} rx={1} fill="rgba(18,28,44,0.85)" stroke="rgba(255,255,255,0.2)" strokeWidth="0.8" />
       {/* кабина */}
-      <rect x={136} y={22} width={11} height={7} rx={1.5} fill="rgba(90,140,200,0.35)" stroke="rgba(180,215,255,0.4)" strokeWidth="0.7" />
+      <rect x={136} y={8} width={11} height={7} rx={1.5} fill="rgba(90,140,200,0.35)" stroke="rgba(180,215,255,0.4)" strokeWidth="0.7" />
       {/* грузовая тележка и крюк слева от здания */}
-      <rect x={171} y={24} width={8} height={5} rx={1} fill="rgba(20,32,50,0.9)" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
-      <line x1={175} y1={29} x2={175} y2={80} stroke="rgba(255,255,255,0.35)" strokeWidth="0.9" strokeDasharray="3 3" />
+      <rect x={171} y={10} width={8} height={5} rx={1} fill="rgba(20,32,50,0.9)" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" />
+      <line x1={175} y1={15} x2={175} y2={80} stroke="rgba(255,255,255,0.35)" strokeWidth="0.9" strokeDasharray="3 3" />
       <rect x={170.5} y={80} width={9} height={5.5} rx={1} fill="rgba(20,32,50,0.9)" stroke="rgba(255,255,255,0.3)" strokeWidth="0.8" />
       <path d="M 175 85.5 q -4 4 -1 6" stroke="rgba(255,255,255,0.4)" strokeWidth="1" fill="none" />
     </g>
@@ -660,7 +660,7 @@ function Fence({ edges, dim }: { edges: [number, number, number, number][]; dim?
 }
 
 /** Видеокамера на столбе ограждения: мачта, корпус, зона обзора, статус. */
-function FenceCamera({ gx, gy, aim }: { gx: number; gy: number; aim: P }) {
+function FenceCamera({ gx, gy, aim, hot }: { gx: number; gy: number; aim: P; hot?: boolean }) {
   const [x, y] = iso(gx, gy, -0.4)
   const top = y - 26
   const vx = aim[0] - x
@@ -679,9 +679,12 @@ function FenceCamera({ gx, gy, aim }: { gx: number; gy: number; aim: P }) {
           [x + ux * d - uy * sp, top + 4 + uy * d + ux * sp],
           [x + ux * d + uy * sp, top + 4 + uy * d - ux * sp],
         ])}
-        fill="rgba(90,200,250,0.07)"
+        fill={hot ? 'rgba(90,200,250,0.16)' : 'rgba(90,200,250,0.07)'}
       />
       <line x1={x} y1={y - 6} x2={x} y2={top} stroke="rgba(168,182,205,0.6)" strokeWidth="1.6" />
+      {hot && (
+        <circle cx={x} cy={top + 2} r={8.5} fill="none" stroke="rgba(48,209,88,0.75)" strokeWidth="1.1" className="animate-soft-pulse" />
+      )}
       <g transform={`translate(${x} ${top}) rotate(${deg.toFixed(1)})`}>
         <rect x={-3} y={-2.6} width={9} height={5.2} rx={1.4} fill="#0B1524" stroke="rgba(200,220,245,0.5)" strokeWidth="0.9" />
         <rect x={5} y={-1.6} width={2.6} height={3.2} rx={0.8} fill="rgba(90,200,250,0.55)" />
@@ -692,7 +695,7 @@ function FenceCamera({ gx, gy, aim }: { gx: number; gy: number; aim: P }) {
 }
 
 /** КПП: будка охраны, поднятый шлагбаум и стойка биометрического доступа. */
-function Checkpoint() {
+function Checkpoint({ hot }: { hot?: boolean }) {
   const lv = -0.4
   const h = 0.34
   const b1 = iso(3.67, 6.15, lv)
@@ -729,6 +732,13 @@ function Checkpoint() {
       <circle cx={bio[0]} cy={bio[1] - 21.5} r={1.9} fill="none" stroke="rgba(90,200,250,0.8)" strokeWidth="0.8" />
       <circle cx={bio[0]} cy={bio[1] - 21.5} r={0.8} fill="rgba(90,200,250,0.8)" />
       <circle cx={bio[0]} cy={bio[1] - 25.2} r={1} fill="#30D158" className="animate-soft-pulse" />
+      {/* подсветка СКУД */}
+      {hot && (
+        <>
+          <circle cx={bio[0]} cy={bio[1] - 21.5} r={7.5} fill="none" stroke="rgba(48,209,88,0.75)" strokeWidth="1" className="animate-soft-pulse" />
+          <ellipse cx={204} cy={390} rx={17} ry={7} fill="none" stroke="rgba(48,209,88,0.55)" strokeWidth="1" strokeDasharray="4 3" className="animate-soft-pulse" />
+        </>
+      )}
     </g>
   )
 }
@@ -812,6 +822,7 @@ export function HeroInteractive() {
   const [showStructure, setShowStructure] = useState(true)
   const [showEngineering, setShowEngineering] = useState(true)
   const [showTelemetry, setShowTelemetry] = useState(true)
+  const [showSkud, setShowSkud] = useState(true)
 
   const activeStage =
     hero.stages.find((stage) => stage.id === activeId) ?? hero.stages[0]
@@ -1105,10 +1116,10 @@ export function HeroInteractive() {
                       <MepRisers flow={activeId === 'design'} />
                     </g>
 
-                    {/* Датчики мониторинга */}
+                    {/* Датчики мониторинга (на стройплощадке — СКУД вместо датчиков) */}
                     <g
                       className="transition-opacity duration-500"
-                      style={{ opacity: showTelemetry ? 1 : 0 }}
+                      style={{ opacity: showTelemetry && activeId !== 'build' ? 1 : 0 }}
                     >
                       {(
                         [
@@ -1150,15 +1161,15 @@ export function HeroInteractive() {
                             [3.05, 6.7, 5.7, 6.7],
                           ]}
                         />
-                        <FenceCamera gx={-0.7} gy={4.8} aim={[230, 290]} />
-                        <FenceCamera gx={-0.7} gy={6.7} aim={[240, 330]} />
-                        <FenceCamera gx={5.7} gy={2.2} aim={[380, 300]} />
-                        <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} />
-                        <Checkpoint />
+                        <FenceCamera gx={-0.7} gy={4.8} aim={[230, 290]} hot={showSkud} />
+                        <FenceCamera gx={-0.7} gy={6.7} aim={[240, 330]} hot={showSkud} />
+                        <FenceCamera gx={5.7} gy={2.2} aim={[380, 300]} hot={showSkud} />
+                        <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} hot={showSkud} />
+                        <Checkpoint hot={showSkud} />
                         {/* бионическая собака снаружи — сканирует фасад */}
                         <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} />
-                        {/* бионическая собака внутри — сканирует помещения 2-го этажа */}
-                        <RoboDog x={328} y={245.4} beam={[[346.4, 265.8], [360, 257.4]]} />
+                        {/* бионическая собака внутри — сканирует помещения 4-го этажа */}
+                        <RoboDog x={328} y={153.4} beam={[[346.5, 173.9], [359.9, 165.3]]} />
                         {/* квадрокоптер — сканирует здание сверху */}
                         <Drone />
                       </g>
@@ -1193,15 +1204,19 @@ export function HeroInteractive() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowTelemetry((prev) => !prev)}
+                      onClick={() =>
+                        activeId === 'build'
+                          ? setShowSkud((prev) => !prev)
+                          : setShowTelemetry((prev) => !prev)
+                      }
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all ${
-                        showTelemetry
+                        (activeId === 'build' ? showSkud : showTelemetry)
                           ? 'bg-[#30D158]/20 text-[#30D158]'
                           : 'bg-white/[0.04] text-white/40 hover:text-white/70'
                       }`}
                     >
                       <Activity className="h-3.5 w-3.5" />
-                      {hero.layerButtons.telemetry}
+                      {activeId === 'build' ? 'СКУД' : hero.layerButtons.telemetry}
                     </button>
                   </div>
                 </div>
