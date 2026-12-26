@@ -1039,6 +1039,17 @@ function RoboDog({
     let last = t0
     let raf = 0
 
+    // стены и перегородки этажа для рейкаста луча (внешний контур + PARTITION_WALLS)
+    const roomWalls: [number, number, number, number][] = [
+      [0.15, 0.15, 4.85, 0.15],
+      [4.85, 0.15, 4.85, 3.85],
+      [4.85, 3.85, 0.15, 3.85],
+      [0.15, 3.85, 0.15, 0.15],
+      ...PARTITION_WALLS[Math.max(0, Math.round(lv)) % PARTITION_WALLS.length].map(
+        ({ a, b }) => [a[0], a[1], b[0], b[1]] as [number, number, number, number]
+      ),
+    ]
+
     const LEGH = 0.22
     const BH = 0.16
     const BL = 0.6
@@ -1178,20 +1189,33 @@ function RoboDog({
         let center: P | null = null
         let t1: P | null = null
         let t2: P | null = null
+        let fan: P[] | null = null
         if (orbit) {
-          // круговой луч в координатах помещения: конец зажат в границы этажа — не выходит за стены
+          // круговой луч-рейкаст: каждый луч веера обрезается ближайшей стеной/перегородкой
           const a = -Math.PI / 2 + ((now - t0) / 6000) * 2 * Math.PI
-          const ca = Math.cos(a)
-          const sa = Math.sin(a)
           const R = 2.3
-          const clampPt = (f: number): P => {
-            const wx = Math.min(4.85, Math.max(0.15, gx + ca * R - sa * f))
-            const wy = Math.min(3.85, Math.max(0.15, gy + sa * R + ca * f))
-            return iso(wx, wy, lv + LEGH + 0.08 + bob)
+          const da = Math.atan(0.24 / R)
+          const cast = (ang: number): P => {
+            const dx = Math.cos(ang)
+            const dyy = Math.sin(ang)
+            let t = R
+            for (const [x1, y1, x2, y2] of roomWalls) {
+              const sx = x2 - x1
+              const sy = y2 - y1
+              const den = dx * sy - dyy * sx
+              if (Math.abs(den) < 1e-9) continue
+              const ox = x1 - gx
+              const oy = y1 - gy
+              const tt = (ox * sy - oy * sx) / den
+              const uu = (ox * dyy - oy * dx) / den
+              if (tt > 0.01 && uu >= 0 && uu <= 1 && tt < t) t = tt
+            }
+            return iso(gx + dx * t, gy + dyy * t, lv + LEGH + 0.08 + bob)
           }
-          center = clampPt(0)
-          t1 = clampPt(-0.22)
-          t2 = clampPt(0.22)
+          fan = [-1, -0.5, 0, 0.5, 1].map((k) => cast(a + k * da))
+          center = fan[2]
+          t1 = fan[0]
+          t2 = fan[4]
         } else if (targets && targets.length > 1) {
           const n = targets.length
           const s = ((((now - t0) / D) % 1) + 1) % 1
@@ -1219,7 +1243,7 @@ function RoboDog({
             t1 = [center[0] - (-dyy / len) * half, center[1] - (dx / len) * half]
             t2 = [center[0] + (-dyy / len) * half, center[1] + (dx / len) * half]
           }
-          beamPoly.setAttribute('points', pts([nose, t1, t2]))
+          beamPoly.setAttribute('points', fan ? pts([nose, ...fan]) : pts([nose, t1, t2]))
           beamLines[0].setAttribute('x1', nose[0].toFixed(1))
           beamLines[0].setAttribute('y1', nose[1].toFixed(1))
           beamLines[0].setAttribute('x2', t1[0].toFixed(1))
