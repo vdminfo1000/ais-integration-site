@@ -744,14 +744,24 @@ function Checkpoint({ hot }: { hot?: boolean }) {
 }
 
 /** Бионическая собака-робот со сканирующим лучом. */
-function RoboDog({ x, y, beam }: { x: number; y: number; beam: [P, P] }) {
+function RoboDog({ x, y, beam, s = 1, hot }: { x: number; y: number; beam: [P, P]; s?: number; hot?: boolean }) {
+  const hx = x + 9 * s
+  const hy = y - 10 * s
+  const bx = (beam[0][0] + beam[1][0]) / 2
+  const by = (beam[0][1] + beam[1][1]) / 2
   return (
     <g>
       {/* сканирующий луч */}
-      <polygon points={pts([[x + 9, y - 10], beam[0], beam[1]])} fill="rgba(90,200,250,0.12)" className="scan-pulse" />
-      <line x1={x + 9} y1={y - 10} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(90,200,250,0.55)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
-      <line x1={x + 9} y1={y - 10} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(90,200,250,0.55)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
-      <g transform={`translate(${x} ${y})`}>
+      <polygon points={pts([[hx, hy], beam[0], beam[1]])} fill="rgba(90,200,250,0.22)" className="scan-pulse" />
+      <line x1={hx} y1={hy} x2={beam[0][0]} y2={beam[0][1]} stroke="rgba(120,215,255,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      <line x1={hx} y1={hy} x2={beam[1][0]} y2={beam[1][1]} stroke="rgba(120,215,255,0.85)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      {/* кольцо в точке сканирования */}
+      <ellipse cx={bx} cy={by} rx={8} ry={4.5} fill="none" stroke="rgba(120,215,255,0.7)" strokeWidth="1" className="animate-soft-pulse" />
+      {/* подсветка ИИ-контроля */}
+      {hot && (
+        <circle cx={x} cy={y - 8 * s} r={15 * s} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
+      )}
+      <g transform={`translate(${x} ${y}) scale(${s})`}>
         {/* лапы */}
         {[-7.5, -3.5, 4.5, 7.5].map((lx) => (
           <polyline
@@ -776,42 +786,47 @@ function RoboDog({ x, y, beam }: { x: number; y: number; beam: [P, P] }) {
 }
 
 /** Квадрокоптер, сканирующий кровлю здания сверху. */
-function Drone() {
+function Drone({ hot }: { hot?: boolean }) {
   const cx = 390
   const cy = 50
   return (
     <g>
       {/* зона сканирования кровли */}
       <polygon
-        points={pts([[cx - 5, cy + 10], [360, 128], [424, 128], [cx + 5, cy + 10]])}
-        fill="rgba(90,200,250,0.10)"
+        points={pts([[cx - 6, cy + 13], [352, 132], [432, 132], [cx + 6, cy + 13]])}
+        fill="rgba(90,200,250,0.18)"
         className="scan-pulse"
       />
-      <line x1={cx - 5} y1={cy + 10} x2={360} y2={128} stroke="rgba(90,200,250,0.5)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
-      <line x1={cx + 5} y1={cy + 10} x2={424} y2={128} stroke="rgba(90,200,250,0.5)" strokeWidth="0.9" strokeDasharray="4 4" className="mep-flow" />
-      <ellipse cx={392} cy={128} rx={32} ry={10} fill="none" stroke="rgba(90,200,250,0.55)" strokeWidth="1" strokeDasharray="5 4" />
-      <ellipse cx={392} cy={128} rx={13} ry={4} fill="rgba(90,200,250,0.3)" className="animate-soft-pulse" />
-      {/* рама и корпус */}
-      <line x1={cx - 13} y1={cy - 7} x2={cx + 13} y2={cy + 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
-      <line x1={cx - 13} y1={cy + 7} x2={cx + 13} y2={cy - 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
-      <rect x={cx - 8} y={cy - 4} width={16} height={8} rx={3} fill="#12233C" stroke="rgba(200,225,255,0.6)" strokeWidth="1" />
-      <rect x={cx - 3} y={cy + 4} width={6} height={4} rx={1.2} fill="rgba(90,200,250,0.4)" stroke="rgba(150,205,255,0.6)" strokeWidth="0.7" />
-      {/* роторы */}
-      {[
-        [-13, -7],
-        [13, 7],
-        [-13, 7],
-        [13, -7],
-      ].map(([dx, dy], i) => (
-        <g key={i} transform={`translate(${cx + dx} ${cy + dy})`}>
-          <ellipse rx={8} ry={2.6} fill="rgba(150,205,255,0.14)" />
-          <g className="drone-rotor">
-            <line x1={-7} y1={0} x2={7} y2={0} stroke="rgba(220,235,255,0.8)" strokeWidth="1.2" strokeLinecap="round" />
+      <line x1={cx - 6} y1={cy + 13} x2={352} y2={132} stroke="rgba(120,215,255,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      <line x1={cx + 6} y1={cy + 13} x2={432} y2={132} stroke="rgba(120,215,255,0.8)" strokeWidth="1.3" strokeDasharray="4 4" className="mep-flow" />
+      <ellipse cx={392} cy={132} rx={40} ry={12} fill="none" stroke="rgba(120,215,255,0.7)" strokeWidth="1.1" strokeDasharray="5 4" />
+      <ellipse cx={392} cy={132} rx={16} ry={5} fill="rgba(90,200,250,0.4)" className="animate-soft-pulse" />
+      {/* подсветка ИИ-контроля */}
+      {hot && (
+        <circle cx={cx} cy={cy} r={22} fill="none" stroke="rgba(48,209,88,0.8)" strokeWidth="1.2" strokeDasharray="5 4" className="animate-soft-pulse" />
+      )}
+      {/* рама, корпус и роторы (увеличены) */}
+      <g transform={`translate(${cx} ${cy}) scale(1.45) translate(${-cx} ${-cy})`}>
+        <line x1={cx - 13} y1={cy - 7} x2={cx + 13} y2={cy + 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
+        <line x1={cx - 13} y1={cy + 7} x2={cx + 13} y2={cy - 7} stroke="rgba(210,225,245,0.8)" strokeWidth="2.2" strokeLinecap="round" />
+        <rect x={cx - 8} y={cy - 4} width={16} height={8} rx={3} fill="#12233C" stroke="rgba(200,225,255,0.6)" strokeWidth="1" />
+        <rect x={cx - 3} y={cy + 4} width={6} height={4} rx={1.2} fill="rgba(90,200,250,0.4)" stroke="rgba(150,205,255,0.6)" strokeWidth="0.7" />
+        {[
+          [-13, -7],
+          [13, 7],
+          [-13, 7],
+          [13, -7],
+        ].map(([dx, dy], i) => (
+          <g key={i} transform={`translate(${cx + dx} ${cy + dy})`}>
+            <ellipse rx={8} ry={2.6} fill="rgba(150,205,255,0.14)" />
+            <g className="drone-rotor">
+              <line x1={-7} y1={0} x2={7} y2={0} stroke="rgba(220,235,255,0.8)" strokeWidth="1.2" strokeLinecap="round" />
+            </g>
           </g>
-        </g>
-      ))}
-      <circle cx={cx - 8} cy={cy - 4} r={1.3} fill="#FF453A" className="animate-soft-pulse" />
-      <circle cx={cx + 8} cy={cy + 4} r={1.3} fill="#30D158" />
+        ))}
+        <circle cx={cx - 8} cy={cy - 4} r={1.3} fill="#FF453A" className="animate-soft-pulse" />
+        <circle cx={cx + 8} cy={cy + 4} r={1.3} fill="#30D158" />
+      </g>
     </g>
   )
 }
@@ -823,6 +838,7 @@ export function HeroInteractive() {
   const [showEngineering, setShowEngineering] = useState(true)
   const [showTelemetry, setShowTelemetry] = useState(true)
   const [showSkud, setShowSkud] = useState(true)
+  const [showAI, setShowAI] = useState(true)
 
   const activeStage =
     hero.stages.find((stage) => stage.id === activeId) ?? hero.stages[0]
@@ -1105,10 +1121,10 @@ export function HeroInteractive() {
                       })}
                     </g>
 
-                    {/* Инженерные сети: трассы по этажам + стояки */}
+                    {/* Инженерные сети: трассы по этажам + стояки (на стройплощадке скрыты) */}
                     <g
                       className="transition-opacity duration-500"
-                      style={{ opacity: showEngineering ? 1 : 0 }}
+                      style={{ opacity: showEngineering && activeId !== 'build' ? 1 : 0 }}
                     >
                       {[1, 2, 3, 4].map((lv) => (
                         <MepRuns key={lv} level={lv} flow={activeId === 'design'} />
@@ -1167,11 +1183,11 @@ export function HeroInteractive() {
                         <FenceCamera gx={5.7} gy={6.7} aim={[330, 330]} hot={showSkud} />
                         <Checkpoint hot={showSkud} />
                         {/* бионическая собака снаружи — сканирует фасад */}
-                        <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} />
+                        <RoboDog x={284.8} y={392} beam={[[338.7, 358.8], [324.5, 342]]} s={1.45} hot={showAI} />
                         {/* бионическая собака внутри — сканирует помещения 4-го этажа */}
-                        <RoboDog x={328} y={153.4} beam={[[346.5, 173.9], [359.9, 165.3]]} />
+                        <RoboDog x={328} y={153.4} beam={[[346.5, 173.9], [359.9, 165.3]]} s={1.45} hot={showAI} />
                         {/* квадрокоптер — сканирует здание сверху */}
-                        <Drone />
+                        <Drone hot={showAI} />
                       </g>
                     )}
                   </svg>
@@ -1192,15 +1208,19 @@ export function HeroInteractive() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowEngineering((prev) => !prev)}
+                      onClick={() =>
+                        activeId === 'build'
+                          ? setShowAI((prev) => !prev)
+                          : setShowEngineering((prev) => !prev)
+                      }
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-all ${
-                        showEngineering
+                        (activeId === 'build' ? showAI : showEngineering)
                           ? 'bg-[#2997FF]/25 text-[#5AC8FA]'
                           : 'bg-white/[0.04] text-white/40 hover:text-white/70'
                       }`}
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      {hero.layerButtons.engineering}
+                      {activeId === 'build' ? 'ИИ контроль' : hero.layerButtons.engineering}
                     </button>
                     <button
                       type="button"
