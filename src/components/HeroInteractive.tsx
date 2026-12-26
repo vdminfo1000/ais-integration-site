@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Layers, ShieldCheck, Activity, Truck } from 'lucide-react'
 import { type LifecycleStage } from '../data/content'
 import { useContent } from '../data/ContentContext'
@@ -748,35 +748,165 @@ function Checkpoint({ hot, open }: { hot?: boolean; open?: boolean }) {
   )
 }
 
-/** Фургон снабжения: подъезжает по дороге, въезжает через ворота КПП, разгружается и выезжает. */
+/** Маршрут фургона в координатах сетки площадки: t цикла, gx, gy, yaw (градусы, непрерывный). */
+const TRUCK_ROUTE: [number, number, number, number][] = [
+  [0.0, -2.6, 7.5, 0],
+  [0.05, -2.0, 7.5, 0],
+  [0.17, 2.45, 7.5, 0],
+  [0.21, 2.55, 6.55, -75],
+  [0.25, 2.35, 6.2, -110],
+  [0.3, 1.7, 6.1, -160],
+  [0.33, 0.9, 6.25, -170],
+  [0.35, 0.8, 6.25, -170],
+  [0.49, 0.8, 6.25, -170],
+  [0.55, 1.7, 6.1, -170],
+  [0.6, 2.5, 6.5, -170],
+  [0.64, 2.7, 7.4, -190],
+  [0.68, 3.1, 7.9, -250],
+  [0.72, 3.8, 8.2, -310],
+  [0.78, 5.2, 8.4, -350],
+  [0.85, 8.5, 8.8, -355],
+  [1.0, -2.6, 7.5, -360],
+]
+
+/**
+ * Фургон снабжения — объёмный кузов, проецируемый той же iso-функцией, что и здание:
+ * позиция и курс заданы в координатах сетки, грани пересчитываются каждый кадр,
+ * поэтому поворот — корректная смена ракурса, а не вращение плоской картинки.
+ */
 function SupplyTruck() {
+  const gRef = useRef<SVGGElement | null>(null)
+
+  useEffect(() => {
+    const g = gRef.current
+    if (!g) return
+    const shadow = g.querySelector('[data-k="sh"]') as SVGEllipseElement
+    const wheels = [...g.querySelectorAll('[data-wh]')] as SVGEllipseElement[]
+    const slots = [...g.querySelectorAll('[data-fc]')] as SVGPolygonElement[]
+    const beacon = g.querySelector('[data-k="bc"]') as SVGCircleElement
+    const D = 14000
+    const t0 = performance.now()
+    const L0 = -0.4 // уровень земли
+    let raf = 0
+
+    interface Face {
+      points: P[]
+      fill: string
+      depth: number
+    }
+
+    const frame = (now: number) => {
+      const ft = ((now - t0) % D) / D
+      let i = 0
+      while (i < TRUCK_ROUTE.length - 2 && TRUCK_ROUTE[i + 1][0] <= ft) i++
+      const [tA, xA, yA, wA] = TRUCK_ROUTE[i]
+      const [tB, xB, yB, wB] = TRUCK_ROUTE[i + 1]
+      const f = tB > tA ? Math.min(1, Math.max(0, (ft - tA) / (tB - tA))) : 0
+      const gx = xA + (xB - xA) * f
+      const gy = yA + (yB - yA) * f
+      const yaw = ((wA + (wB - wA) * f) * Math.PI) / 180
+      const cos = Math.cos(yaw)
+      const sin = Math.sin(yaw)
+
+      const op = ft < 0.05 ? ft / 0.05 : ft > 0.85 ? Math.max(0, 1 - (ft - 0.85) / 0.04) : 1
+      g.setAttribute('opacity', op.toFixed(3))
+      const [scx, scy] = iso(gx, gy, L0 - 0.05)
+      shadow.setAttribute('cx', scx.toFixed(1))
+      shadow.setAttribute('cy', scy.toFixed(1))
+
+      const faces: Face[] = []
+      const box = (bcx: number, hl: number, hw: number, h: number, base: [number, number, number], top: string) => {
+        const lc: P[] = [
+          [bcx + hl, hw],
+          [bcx + hl, -hw],
+          [bcx - hl, -hw],
+          [bcx - hl, hw],
+        ]
+        const wc = lc.map(([lx, ly]): P => [gx + lx * cos - ly * sin, gy + lx * sin + ly * cos])
+        const bp = wc.map(([wx, wy]) => iso(wx, wy, L0))
+        const tp = wc.map(([wx, wy]) => iso(wx, wy, L0 + h))
+        for (let k = 0; k < 4; k++) {
+          const a = lc[k]
+          const b = lc[(k + 1) % 4]
+          const mx = (a[0] + b[0]) / 2 - bcx
+          const my = (a[1] + b[1]) / 2
+          const nx = mx * cos - my * sin
+          const ny = mx * sin + my * cos
+          const nl = Math.hypot(nx, ny) || 1
+          const nX = nx / nl
+          const nY = ny / nl
+          if (nX + nY <= 0.05) continue // грань отвернута от камеры
+          const shade = 0.66 + 0.34 * Math.max(0, (nX - nY) / Math.SQRT2)
+          faces.push({
+            points: [bp[k], bp[(k + 1) % 4], tp[(k + 1) % 4], tp[k]],
+            fill: `rgb(${Math.round(base[0] * shade)},${Math.round(base[1] * shade)},${Math.round(base[2] * shade)})`,
+            depth: gx + gy + mx * cos - my * sin + (mx * sin + my * cos) + k * 0.001,
+          })
+        }
+        faces.push({ points: tp, fill: top, depth: gx + gy + 10 }) // крыша поверх граней
+      }
+      box(-0.14, 0.34, 0.24, 0.5, [39, 64, 95], 'rgb(52,82,120)') // фургон
+      box(0.36, 0.16, 0.22, 0.3, [27, 46, 74], 'rgb(70,110,150)') // кабина ниже
+
+      faces.sort((a, b) => a.depth - b.depth)
+      faces.forEach((face, fi) => {
+        const el = slots[fi]
+        if (!el) return
+        el.setAttribute('points', pts(face.points))
+        el.setAttribute('fill', face.fill)
+        el.removeAttribute('display')
+        g.appendChild(el)
+      })
+      for (let fi = faces.length; fi < slots.length; fi++) slots[fi].setAttribute('display', 'none')
+
+      // колёса: только на бортах, повёрнутых к камере
+      const wl: [number, number][] = [
+        [0.3, 0.26],
+        [-0.3, 0.26],
+        [0.3, -0.26],
+        [-0.3, -0.26],
+      ]
+      wl.forEach(([lx, ly], wi) => {
+        const el = wheels[wi]
+        const s = Math.sign(ly)
+        if (-s * sin + s * cos <= 0.05) {
+          el.setAttribute('display', 'none')
+          return
+        }
+        const wx = gx + lx * cos - ly * sin
+        const wy = gy + lx * sin + ly * cos
+        const [px, py] = iso(wx, wy, L0 - 0.04)
+        el.setAttribute('cx', px.toFixed(1))
+        el.setAttribute('cy', py.toFixed(1))
+        el.removeAttribute('display')
+        g.appendChild(el)
+      })
+
+      const [bx, by] = iso(gx + 0.36 * cos, gy + 0.36 * sin, L0 + 0.32)
+      beacon.setAttribute('cx', bx.toFixed(1))
+      beacon.setAttribute('cy', by.toFixed(1))
+      g.appendChild(beacon)
+
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
   return (
     <g>
       {/* осевые линии подъездной дороги и внутриплощадочного проезда */}
-      <line x1={-70} y1={312} x2={133} y2={415} stroke="rgba(255,255,255,0.10)" strokeWidth="1.4" strokeDasharray="9 8" />
-      <line x1={160} y1={395} x2={112} y2={356} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
-      <g className="truck-run">
-        {/* тень */}
-        <ellipse cx={0} cy={9.5} rx={21} ry={4.6} fill="rgba(0,0,0,0.3)" />
-        {/* колёса по бортам */}
-        {[-13, 9].map((wx) => (
-          <g key={wx}>
-            <rect x={wx - 2.6} y={-11} width={5.2} height={3.4} rx={1.2} fill="#0B1524" />
-            <rect x={wx - 2.6} y={7.6} width={5.2} height={3.4} rx={1.2} fill="#0B1524" />
-          </g>
+      <line x1={-54} y1={321} x2={344} y2={520} stroke="rgba(255,255,255,0.10)" strokeWidth="1.4" strokeDasharray="9 8" />
+      <line x1={175} y1={392} x2={114} y2={359} stroke="rgba(255,255,255,0.08)" strokeWidth="1.4" strokeDasharray="6 7" />
+      <g ref={gRef} opacity={0}>
+        <ellipse data-k="sh" cx={0} cy={0} rx={20} ry={5.5} fill="rgba(0,0,0,0.3)" />
+        {[0, 1, 2, 3].map((i) => (
+          <ellipse key={i} data-wh={i} rx={3.4} ry={1.9} fill="#0B1524" stroke="rgba(180,200,230,0.4)" strokeWidth="0.6" />
         ))}
-        {/* боковая грань кузова — придаёт объём */}
-        <rect x={-19} y={-4} width={38} height={12} rx={3} fill="#15263E" />
-        {/* крыша */}
-        <rect x={-19} y={-10} width={38} height={13} rx={3} fill="#2C4A6E" stroke="rgba(195,218,248,0.65)" strokeWidth="0.9" />
-        {/* кабина и лобовое стекло (нос направлен в +x) */}
-        <rect x={10} y={-9} width={8} height={11} rx={2} fill="rgba(140,200,255,0.28)" />
-        <line x1={10} y1={-9} x2={10} y2={2} stroke="rgba(195,218,248,0.35)" strokeWidth="0.8" />
-        {/* задние двери и полоса на крыше */}
-        <line x1={-17.5} y1={-8.5} x2={-17.5} y2={1.5} stroke="rgba(195,218,248,0.3)" strokeWidth="0.8" />
-        <rect x={-16} y={-6.5} width={22} height={2.2} rx={1} fill="rgba(90,200,250,0.3)" />
-        {/* проблесковый маячок */}
-        <circle cx={0} cy={-3.5} r={1.7} fill="#FF9F0A" className="animate-soft-pulse" />
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+          <polygon key={i} data-fc={i} points="" stroke="rgba(195,218,248,0.5)" strokeWidth="0.7" strokeLinejoin="round" />
+        ))}
+        <circle data-k="bc" cx={0} cy={0} r={1.8} fill="#FF9F0A" className="animate-soft-pulse" />
       </g>
     </g>
   )
