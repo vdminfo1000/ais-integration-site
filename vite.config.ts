@@ -11,6 +11,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         admin: fileURLToPath(new URL('./admin/index.html', import.meta.url)),
         cloud: fileURLToPath(new URL('./cloud/index.html', import.meta.url)),
+        scheme: fileURLToPath(new URL('./scheme/index.html', import.meta.url)),
       },
     },
   },

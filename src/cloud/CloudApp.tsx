@@ -3,6 +3,7 @@ import {
   BarChart3,
   Briefcase,
   Cloud,
+  DraftingCompass,
   FileText,
   FolderOpen,
   KeyRound,
@@ -30,6 +31,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
+  { id: 'schemes', title: 'Исполнительные схемы', icon: DraftingCompass },
 ]
 
 const ROLE_TITLES: Record<string, string> = {
@@ -146,7 +148,25 @@ const DEMO_STATS = [
   { label: 'Отклонение от графика', value: '2,4%', trend: 'в пределах нормы' },
 ]
 
-function AreaPanel({ id }: { id: string }) {
+function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) {
+  if (id === 'schemes') {
+    return (
+      <div className="flex h-full flex-col">
+        <h2 className="mb-4 text-xl font-semibold tracking-tight">Исполнительные схемы</h2>
+        {companyId ? (
+          <iframe
+            src={`/scheme/?company_id=${encodeURIComponent(companyId)}`}
+            title="Модуль исполнительных схем"
+            className="min-h-[70vh] w-full flex-1 rounded-2xl border border-black/10 bg-white"
+          />
+        ) : (
+          <div className="rounded-2xl border border-black/10 bg-white p-6 text-sm text-[#6E6E73]">
+            Выберите среду компании
+          </div>
+        )}
+      </div>
+    )
+  }
   if (id === 'projects') {
     return (
       <div>
@@ -569,7 +589,7 @@ export function CloudApp() {
 
         <main className="flex-1 p-4 sm:p-6 lg:p-10">
           {currentPage?.kind === 'area' ? (
-            <AreaPanel id={currentPage.id} />
+            <AreaPanel id={currentPage.id} companyId={activeCompany?.id ?? null} />
           ) : (
             <PasswordPanel />
           )}

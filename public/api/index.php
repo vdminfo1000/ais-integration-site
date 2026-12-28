@@ -23,6 +23,7 @@ $CLOUD_COMPANIES_FILE = $DATA_DIR . '/cloud_companies.json';
 $CLOUD_MSGS_FILE = $DATA_DIR . '/cloud_messages.json';
 $CLOUD_SIGNALS_FILE = $DATA_DIR . '/cloud_signals.json';
 $CLOUD_FILES_FILE = $DATA_DIR . '/cloud_files.json';
+$CLOUD_SCHEMES_FILE = $DATA_DIR . '/cloud_schemes.json';
 $UPLOAD_DIR = $DATA_DIR . '/cloud_uploads';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
@@ -32,17 +33,18 @@ const ALLOWED_SECTIONS = [
     'selector', 'process', 'cases', 'contact', 'footer',
 ];
 /* Разделы облачного рабочего пространства */
-const CLOUD_AREAS = ['projects', 'files', 'documents', 'analytics'];
+const CLOUD_AREAS = ['projects', 'files', 'documents', 'analytics', 'schemes'];
 /* Роли компаний и инструменты (разделы), доступные каждой роли */
 const COMPANY_ROLES = ['govern', 'developer', 'designer', 'contractor', 'control'];
 const ROLE_AREAS = [
     'govern'     => ['projects', 'documents', 'analytics'],
     'developer'  => ['projects', 'files', 'documents', 'analytics'],
     'designer'   => ['files', 'documents'],
-    'contractor' => ['projects', 'files', 'documents'],
+    'contractor' => ['projects', 'files', 'documents', 'schemes'],
     'control'    => ['projects', 'documents', 'analytics'],
 ];
 const MAX_BODY = 524288;      // 512 КБ
+const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
 const LOGIN_LOCK_SECONDS = 900;
 
@@ -70,9 +72,9 @@ function write_json(string $file, $data): bool {
     return rename($tmp, $file);
 }
 
-function body_json(): array {
-    $raw = file_get_contents('php://input', false, null, 0, MAX_BODY + 1);
-    if ($raw === false || strlen($raw) > MAX_BODY) {
+function body_json(int $max = MAX_BODY): array {
+    $raw = file_get_contents('php://input', false, null, 0, $max + 1);
+    if ($raw === false || strlen($raw) > $max) {
         respond(413, ['error' => 'Слишком большой запрос']);
     }
     $data = json_decode($raw ?: '', true);
@@ -278,6 +280,28 @@ function require_company_access(array $cu, string $companyId, array $companiesFi
     if (!in_array($companyId, $cu['companies'] ?? [], true)) {
         respond(403, ['error' => 'Нет доступа к среде этой компании']);
     }
+}
+
+/* Доступ к модулю исполнительных схем: член среды + раздел открыт ролями компании и правами пользователя */
+function require_scheme_access(array $cu, string $companyId, array $companiesFile): array {
+    require_company_access($cu, $companyId, $companiesFile);
+    $company = null;
+    foreach ($companiesFile['companies'] as $c) {
+        if ($c['id'] === $companyId) { $company = $c; break; }
+    }
+    $eff = array_intersect($cu['areas'] ?? [], company_role_areas($company));
+    if (!in_array('schemes', $eff, true)) {
+        respond(403, ['error' => 'Модуль исполнительных схем доступен компаниям с ролью «Подрядчик»']);
+    }
+    return $company;
+}
+
+/* Проверка принадлежности схемы к среде (для get/delete по id без company_id) */
+function scheme_company_id(array $schemesFile, string $id): ?string {
+    foreach ($schemesFile['schemes'] ?? [] as $s) {
+        if (($s['id'] ?? '') === $id) return $s['company_id'] ?? null;
+    }
+    return null;
 }
 
 const SIGNAL_TTL = 90;
@@ -1011,6 +1035,120 @@ switch ($action) {
             $out[] = $sg;
         }
         respond(200, ['signals' => $out, 'now' => $store['next']]);
+
+    /* ---------------- исполнительные схемы ---------------- */
+
+    case 'cloud_schemes':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $cid = (string)($_GET['company_id'] ?? '');
+        require_scheme_access($cu, $cid, $companiesFile);
+        $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
+        $out = [];
+        foreach ($schemesFile['schemes'] ?? [] as $s) {
+            if (($s['company_id'] ?? '') !== $cid) continue;
+            $out[] = [
+                'id' => $s['id'],
+                'name' => $s['name'] ?? 'Схема',
+                'fileName' => $s['fileName'] ?? null,
+                'updated' => $s['updated'] ?? 0,
+                'size' => strlen((string)($s['dxf'] ?? '')),
+            ];
+        }
+        usort($out, fn($a, $b) => $b['updated'] <=> $a['updated']);
+        respond(200, ['schemes' => $out]);
+
+    case 'cloud_scheme_get':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $id = (string)($_GET['id'] ?? '');
+        $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
+        $cid = scheme_company_id($schemesFile, $id);
+        if (!$cid) respond(404, ['error' => 'Схема не найдена']);
+        require_scheme_access($cu, $cid, $companiesFile);
+        foreach ($schemesFile['schemes'] as $s) {
+            if ($s['id'] === $id) {
+                respond(200, ['scheme' => [
+                    'name' => $s['name'] ?? 'Схема',
+                    'fileName' => $s['fileName'] ?? null,
+                    'dxf' => $s['dxf'] ?? '',
+                    'stamps' => $s['stamps'] ?? [],
+                    'volumes' => $s['volumes'] ?? [],
+                    'materials' => $s['materials'] ?? [],
+                ]]);
+            }
+        }
+        respond(404, ['error' => 'Схема не найдена']);
+
+    case 'cloud_scheme_save':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json(MAX_SCHEME_BODY);
+        $cid = (string)($in['company_id'] ?? '');
+        require_scheme_access($cu, $cid, $companiesFile);
+        $id = (string)($in['id'] ?? '');
+        $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 200);
+        if ($name === '') $name = 'Исполнительная схема';
+        $fileName = isset($in['fileName']) ? mb_substr((string)$in['fileName'], 0, 255) : null;
+        $dxf = (string)($in['dxf'] ?? '');
+        if ($dxf === '') respond(400, ['error' => 'Пустые данные чертежа']);
+        $stamps = is_array($in['stamps'] ?? null) ? $in['stamps'] : [];
+        $volumes = is_array($in['volumes'] ?? null) ? $in['volumes'] : [];
+        $materials = is_array($in['materials'] ?? null) ? $in['materials'] : [];
+        $now = time();
+        $saved = update_json($CLOUD_SCHEMES_FILE, ['schemes' => []], function (&$f) use ($id, $cid, $name, $fileName, $dxf, $stamps, $volumes, $materials, $now, $cu) {
+            if (!isset($f['schemes']) || !is_array($f['schemes'])) $f['schemes'] = [];
+            $idx = null;
+            if ($id !== '') {
+                foreach ($f['schemes'] as $i => $s) {
+                    if (($s['id'] ?? '') === $id) { $idx = $i; break; }
+                }
+            }
+            $rec = [
+                'id' => ($idx !== null) ? $id : bin2hex(random_bytes(8)),
+                'company_id' => $cid,
+                'name' => $name,
+                'fileName' => $fileName,
+                'dxf' => $dxf,
+                'stamps' => $stamps,
+                'volumes' => $volumes,
+                'materials' => $materials,
+                'updated' => $now,
+                'by' => $cu['id'],
+            ];
+            if ($idx !== null) {
+                $f['schemes'][$idx] = $rec;
+            } else {
+                $rec['created'] = $now;
+                $f['schemes'][] = $rec;
+            }
+            return $rec['id'];
+        });
+        if ($saved === false) respond(500, ['error' => 'Не удалось сохранить']);
+        respond(200, ['ok' => true, 'id' => $saved]);
+
+    case 'cloud_scheme_delete':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
+        $cid = scheme_company_id($schemesFile, $id);
+        if (!$cid) respond(404, ['error' => 'Схема не найдена']);
+        require_scheme_access($cu, $cid, $companiesFile);
+        $ok = update_json($CLOUD_SCHEMES_FILE, ['schemes' => []], function (&$f) use ($id) {
+            $before = count($f['schemes'] ?? []);
+            $f['schemes'] = array_values(array_filter($f['schemes'] ?? [], fn($s) => ($s['id'] ?? '') !== $id));
+            return count($f['schemes']) < $before;
+        });
+        if ($ok === false) respond(500, ['error' => 'Не удалось удалить']);
+        respond(200, ['ok' => true]);
 
     default:
         respond(404, ['error' => 'Неизвестное действие']);
