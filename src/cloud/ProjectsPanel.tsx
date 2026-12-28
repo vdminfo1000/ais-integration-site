@@ -60,7 +60,7 @@ export function ProjectsPanel() {
       .then((r) => {
         setProjects(r.projects)
         setStages(r.stages)
-        setRoles(r.project_roles)
+        setRoles(r.project_roles ?? {})
       })
       .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
   }

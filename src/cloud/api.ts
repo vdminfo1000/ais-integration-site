@@ -35,6 +35,7 @@ export interface ProjectMember {
   company_id: string
   company_name: string
   role: string
+  role_title?: string
 }
 
 export interface ProjectIntegration {
@@ -56,14 +57,18 @@ export interface CloudProject {
   integrations: ProjectIntegration[]
   created: number
   updated: number
+  /* для пользователя-участника: роль его компании и инструменты среды объекта */
+  my_role?: string
+  my_role_title?: string
+  my_areas?: string[]
 }
 
-export async function cloudProjects() {
+export async function cloudProjects(companyId = '') {
   return request<{
     projects: CloudProject[]
     stages: Record<string, string>
-    project_roles: Record<string, string>
-  }>('cloud_projects')
+    project_roles?: Record<string, string>
+  }>('cloud_projects' + (companyId ? `&company_id=${encodeURIComponent(companyId)}` : ''))
 }
 
 export async function cloudProjectSave(p: {

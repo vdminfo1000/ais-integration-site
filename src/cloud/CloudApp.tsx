@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   BarChart3,
   Briefcase,
   Building2,
@@ -21,10 +22,12 @@ import {
   cloudLogin,
   cloudLogout,
   cloudMe,
+  cloudProjects,
   cloudSupportCompanies,
   cloudSupportOnline,
   cloudSupportUsers,
   type CloudCompany,
+  type CloudProject,
   type CloudUser,
   type SupportMember,
 } from './api'
@@ -138,13 +141,6 @@ function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   )
 }
 
-const DEMO_PROJECTS = [
-  { name: 'БЦ «Меридиан», 12 этажей', stage: 'Строительство', progress: 68, status: 'В срок' },
-  { name: 'ЖК «Северный парк», корп. 3', stage: 'Проектирование', progress: 34, status: 'В срок' },
-  { name: 'Логистический центр «Восток»', stage: 'Эксплуатация', progress: 100, status: 'Сдан' },
-  { name: 'Реконструкция ТРЦ «Галерея»', stage: 'Строительство', progress: 45, status: 'Риск срыва' },
-]
-
 const DEMO_FILES = [
   { name: 'AR_Меридиан_раздел-АР_v12.ifc', size: '184 МБ', date: '22.12.2026', author: 'Петров А.' },
   { name: 'VK_Меридиан_v8.ifc', size: '96 МБ', date: '21.12.2026', author: 'Сидорова Е.' },
@@ -189,41 +185,7 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
     )
   }
   if (id === 'projects') {
-    return (
-      <div>
-        <h2 className="mb-6 text-xl font-semibold tracking-tight">Проекты</h2>
-        <div className="grid gap-4 lg:grid-cols-2">
-          {DEMO_PROJECTS.map((p) => (
-            <div key={p.name} className="rounded-2xl border border-black/10 bg-white p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold">{p.name}</div>
-                  <div className="mt-0.5 text-xs text-[#86868B]">{p.stage}</div>
-                </div>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                    p.status === 'Сдан'
-                      ? 'bg-green-50 text-green-700'
-                      : p.status === 'Риск срыва'
-                        ? 'bg-orange-50 text-orange-600'
-                        : 'bg-blue-50 text-[#0071E3]'
-                  }`}
-                >
-                  {p.status}
-                </span>
-              </div>
-              <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/5">
-                <div
-                  className="h-full rounded-full bg-[#0071E3] transition-all"
-                  style={{ width: `${p.progress}%` }}
-                />
-              </div>
-              <div className="mt-1.5 text-right text-xs text-[#86868B]">{p.progress}%</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
+    return <UserProjects companyId={companyId} />
   }
 
   if (id === 'files') {
@@ -308,6 +270,170 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+/* ---------- раздел «Проекты»: объекты, где компания пользователя — участник ---------- */
+
+const PROJECT_STAGE_CLS: Record<string, string> = {
+  pre: 'bg-black/5 text-[#6E6E73]',
+  design: 'bg-[#0071E3]/10 text-[#0071E3]',
+  construction: 'bg-[#FF9F0A]/15 text-[#B07600]',
+  operation: 'bg-green-100 text-green-700',
+}
+
+function UserProjects({ companyId }: { companyId: string | null }) {
+  const [projects, setProjects] = useState<CloudProject[] | null>(null)
+  const [stages, setStages] = useState<Record<string, string>>({})
+  const [open, setOpen] = useState<CloudProject | null>(null)
+  const [tab, setTab] = useState('')
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    setOpen(null)
+    setTab('')
+    setErr('')
+    if (!companyId) {
+      setProjects([])
+      return
+    }
+    setProjects(null)
+    cloudProjects(companyId)
+      .then((r) => {
+        setProjects(r.projects)
+        setStages(r.stages)
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
+  }, [companyId])
+
+  /* среда открытого объекта — инструменты по роли компании в объекте */
+  if (open) {
+    const tabs = AREAS.filter((a) => (open.my_areas ?? []).includes(a.id))
+    const cur = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? '')
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setOpen(null)}
+          className="mb-4 flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-[#6E6E73] transition-colors hover:bg-black/5"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          К списку объектов
+        </button>
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <Building2 className="h-6 w-6 shrink-0 text-[#0071E3]" />
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-semibold tracking-tight">
+              <span className="mr-1.5 text-[#86868B]">#{open.num}</span>
+              {open.name}
+            </h2>
+            {open.address && (
+              <div className="truncate text-xs text-[#86868B]">{open.address}</div>
+            )}
+          </div>
+          <span
+            className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${PROJECT_STAGE_CLS[open.stage] ?? PROJECT_STAGE_CLS.pre}`}
+          >
+            {stages[open.stage] ?? open.stage}
+          </span>
+          {open.my_role_title && (
+            <span className="rounded-full bg-[#0071E3]/10 px-2.5 py-1 text-[11px] font-medium text-[#0071E3]">
+              {open.my_role_title}
+            </span>
+          )}
+        </div>
+        {open.description && (
+          <p className="mb-5 max-w-3xl text-sm text-[#6E6E73]">{open.description}</p>
+        )}
+        {tabs.length === 0 ? (
+          <div className="rounded-2xl border border-black/10 bg-white px-6 py-8 text-sm text-[#86868B]">
+            Нет доступных инструментов — права вашей учётной записи не пересекаются с
+            инструментами роли «{open.my_role_title ?? open.my_role}».
+          </div>
+        ) : (
+          <>
+            <div className="mb-5 flex flex-wrap gap-1.5">
+              {tabs.map((t) => {
+                const Icon = t.icon
+                const active = cur === t.id
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+                      active ? 'bg-[#0071E3] text-white' : 'bg-white text-[#1D1D1F] hover:bg-black/5'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {t.title}
+                  </button>
+                )
+              })}
+            </div>
+            {cur && <AreaPanel id={cur} companyId={companyId} />}
+          </>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <h2 className="mb-2 text-xl font-semibold tracking-tight">Проекты</h2>
+      <p className="mb-6 text-sm text-[#6E6E73]">
+        Объекты, в которых ваша компания назначена участником
+      </p>
+      {err && (
+        <div className="mb-4 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">{err}</div>
+      )}
+      {projects === null ? (
+        <div className="text-sm text-[#86868B]">Загрузка…</div>
+      ) : projects.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-black/15 px-6 py-10 text-center text-sm text-[#86868B]">
+          Пока нет объектов — техническая поддержка добавит вашу компанию участником объекта
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => {
+                setOpen(p)
+                setTab('')
+              }}
+              className="rounded-2xl border border-black/10 bg-white p-5 text-left transition-colors hover:border-[#0071E3]/40 hover:shadow-sm"
+            >
+              <div className="flex items-start gap-3">
+                <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0071E3]" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">
+                    <span className="mr-1.5 text-[#86868B]">#{p.num}</span>
+                    {p.name}
+                  </div>
+                  {p.address && (
+                    <div className="mt-0.5 truncate text-xs text-[#86868B]">{p.address}</div>
+                  )}
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${PROJECT_STAGE_CLS[p.stage] ?? PROJECT_STAGE_CLS.pre}`}
+                    >
+                      {stages[p.stage] ?? p.stage}
+                    </span>
+                    {p.my_role_title && (
+                      <span className="rounded-full bg-[#0071E3]/10 px-2.5 py-1 text-[11px] font-medium text-[#0071E3]">
+                        {p.my_role_title}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

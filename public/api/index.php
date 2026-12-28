@@ -71,6 +71,24 @@ const PROJECT_ROLES = [
     'grbs'                  => 'ГРБС',
     'other'                 => 'Иной участник',
 ];
+/* Инструменты среды объекта, доступные каждой роли участника */
+const PROJECT_ROLE_AREAS = [
+    'investor'              => ['files', 'documents', 'analytics'],
+    'developer'             => ['files', 'documents', 'schemes', 'analytics'],
+    'customer'              => ['files', 'documents', 'analytics'],
+    'tech_customer'         => ['files', 'documents', 'schemes', 'analytics'],
+    'general_designer'      => ['files', 'documents', 'schemes'],
+    'designer'              => ['files', 'documents', 'schemes'],
+    'general_contractor'    => ['files', 'documents', 'schemes', 'analytics'],
+    'contractor'            => ['files', 'documents', 'schemes'],
+    'subcontractor'         => ['files', 'documents', 'schemes'],
+    'construction_control'  => ['files', 'documents', 'schemes', 'analytics'],
+    'author_supervision'    => ['files', 'documents', 'schemes'],
+    'operator'              => ['files', 'documents'],
+    'state_customer'        => ['files', 'documents', 'analytics'],
+    'grbs'                  => ['documents', 'analytics'],
+    'other'                 => ['files', 'documents'],
+];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -470,10 +488,12 @@ function public_project(array $p, array $companiesFile): array {
     foreach ($p['companies'] ?? [] as $m) {
         $cid = (string)($m['company_id'] ?? '');
         if ($cid === '') continue;
+        $role = (string)($m['role'] ?? 'other');
         $members[] = [
             'company_id' => $cid,
             'company_name' => $names[$cid] ?? $cid,
-            'role' => (string)($m['role'] ?? 'other'),
+            'role' => $role,
+            'role_title' => PROJECT_ROLES[$role] ?? $role,
         ];
     }
     $ints = [];
@@ -1176,23 +1196,50 @@ switch ($action) {
 
     /* ---------------- объекты / проекты (админ облака) ---------------- */
 
-    /* список объектов + словари стадий и ролей участников */
+    /* список объектов: ТП — все + словари; пользователь — объекты его компании */
     case 'cloud_projects':
         if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
-        if (!cloud_is_support_user($cu, $companiesFile)) {
-            respond(403, ['error' => 'Доступ только для технической поддержки']);
-        }
         $store = read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]);
-        respond(200, [
-            'projects' => array_map(
-                fn($p) => public_project($p, $companiesFile),
-                $store['list']
-            ),
-            'stages' => PROJECT_STAGES,
-            'project_roles' => PROJECT_ROLES,
-        ]);
+        if (cloud_is_support_user($cu, $companiesFile)) {
+            respond(200, [
+                'projects' => array_map(
+                    fn($p) => public_project($p, $companiesFile),
+                    $store['list']
+                ),
+                'stages' => PROJECT_STAGES,
+                'project_roles' => PROJECT_ROLES,
+            ]);
+        }
+        /* объекты, где указанная компания — участник; роль ограничивает инструменты среды */
+        $cid = (string)($_GET['company_id'] ?? '');
+        if ($cid === '') respond(400, ['error' => 'Не указана компания']);
+        require_company_access($cu, $cid, $companiesFile);
+        $company = null;
+        foreach ($companiesFile['companies'] as $c) {
+            if ($c['id'] === $cid) { $company = $c; break; }
+        }
+        if (!$company) respond(404, ['error' => 'Компания не найдена']);
+        $eff = array_values(array_intersect(
+            array_intersect($cu['areas'] ?? [], CLOUD_AREAS),
+            company_role_areas($company)
+        ));
+        $out = [];
+        foreach ($store['list'] as $p) {
+            $role = null;
+            foreach ($p['companies'] ?? [] as $m) {
+                if (($m['company_id'] ?? '') === $cid) { $role = (string)($m['role'] ?? 'other'); break; }
+            }
+            if ($role === null) continue;
+            $pub = public_project($p, $companiesFile);
+            $pub['my_role'] = $role;
+            $pub['my_role_title'] = PROJECT_ROLES[$role] ?? $role;
+            /* инструменты объекта = роль ∩ права пользователя ∩ возможности компании */
+            $pub['my_areas'] = array_values(array_intersect(PROJECT_ROLE_AREAS[$role] ?? [], $eff));
+            $out[] = $pub;
+        }
+        respond(200, ['projects' => $out, 'stages' => PROJECT_STAGES]);
 
     /* создание/редактирование объекта: данные + стадия */
     case 'cloud_project_save':

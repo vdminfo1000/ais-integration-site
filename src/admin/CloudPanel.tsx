@@ -212,7 +212,6 @@ function CompanySearch({
 export function CloudPanel() {
   const [users, setUsers] = useState<CloudUser[]>([])
   const [allAreas, setAllAreas] = useState<string[]>([])
-  const [allRoles, setAllRoles] = useState<string[]>([])
   const [roleAreas, setRoleAreas] = useState<Record<string, string[]>>({})
   const [companies, setCompanies] = useState<CloudCompany[]>([])
   const [userForm, setUserForm] = useState<UserForm>(emptyUser)
@@ -227,7 +226,6 @@ export function CloudPanel() {
       const r = await apiListCloudUsers()
       setUsers(r.users)
       setAllAreas(r.allAreas)
-      setAllRoles(r.allRoles)
       setRoleAreas(r.roleAreas)
       setCompanies(r.companies)
       setPickedCompany((p) => (p ? (r.companies.find((c) => c.id === p.id) ?? null) : null))
@@ -327,13 +325,6 @@ export function CloudPanel() {
     } finally {
       setBusyCompany(false)
     }
-  }
-
-  const toggleRole = (r: string) => {
-    setCompanyForm((f) => ({
-      ...f,
-      roles: f.roles.includes(r) ? f.roles.filter((x) => x !== r) : [...f.roles, r],
-    }))
   }
 
   const removeCompany = async (c: CloudCompany) => {
@@ -632,40 +623,6 @@ export function CloudPanel() {
               placeholder="ООО «Строймонтаж»"
             />
           </label>
-        </div>
-
-        <div className="mt-5">
-          <span className="mb-2 block text-xs font-medium text-[#6E6E73]">
-            Роли компании в рабочем пространстве (можно несколько; пусто — все
-            инструменты)
-          </span>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {allRoles.map((r) => (
-              <label
-                key={r}
-                className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3.5 py-3 transition-colors ${
-                  companyForm.roles.includes(r)
-                    ? 'border-[#0071E3]/40 bg-[#0071E3]/5'
-                    : 'border-black/10 hover:bg-black/[0.02]'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-[#0071E3]"
-                  checked={companyForm.roles.includes(r)}
-                  onChange={() => toggleRole(r)}
-                />
-                <span>
-                  <span className="block text-sm font-medium">
-                    {ROLE_TITLES[r] ?? r}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] leading-snug text-[#86868B]">
-                    {(roleAreas[r] ?? []).map((a) => AREA_TITLES[a] ?? a).join(' · ')}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
         </div>
 
         <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-black/10 px-3.5 py-3 transition-colors hover:bg-black/[0.02]">
