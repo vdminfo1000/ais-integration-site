@@ -644,10 +644,11 @@
 }
 
 /* Ночной режим облака: инверсия всей палитры приложения.
+   Белый фон контейнера инвертируется в тёмный; прозрачные зоны не светятся.
    Медиа и iframe инвертируются обратно — остаются в исходных цветах. */
 .cloud-night {
   filter: invert(0.92) hue-rotate(180deg);
-  background: #1a1a1c;
+  background: #ffffff;
 }
 .cloud-night img,
 .cloud-night video,
