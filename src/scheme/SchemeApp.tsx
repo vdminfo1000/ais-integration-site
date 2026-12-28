@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Circle,
   Copy,
+  Crosshair,
   DraftingCompass,
   Eye,
   EyeOff,
@@ -24,6 +25,8 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  PenLine,
+  PencilRuler,
   Plus,
   Redo2,
   RotateCw,
@@ -40,8 +43,8 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import { CadView, type EditOp, type Tool } from './CadView'
-import { buildDxf, dwgToDxf, newId, parseDxf } from './dxf'
-import { entityBBox, mirrorEntity, offsetEntity, rotateEntity, scaleEntity, translateEntity } from './edit'
+import { buildDxf, dwgToDxf, fmt, newId, parseDxf } from './dxf'
+import { dist, entityBBox, mirrorEntity, offsetEntity, polyArea, polyPerimeter, rotateEntity, scaleEntity, translateEntity } from './edit'
 import { cloudMe, cloudStore, localStore, type SchemeStore } from './api'
 import type {
   CadDoc,
@@ -67,6 +70,9 @@ const TOP_TOOLS: { id: Tool; title: string; icon: typeof MousePointer2 }[] = [
   { id: 'arc', title: 'Дуга по 3 точкам', icon: Spline },
   { id: 'text', title: 'Текст', icon: Type },
   { id: 'stamp', title: 'Штамп ИС', icon: StampIcon },
+  { id: 'dim', title: 'Размер (DIMLINEAR)', icon: PencilRuler },
+  { id: 'leader', title: 'Выноска', icon: PenLine },
+  { id: 'point', title: 'Точка COGO', icon: Crosshair },
 ]
 
 const SIDE_TOOLS: { id: Tool; title: string; icon: typeof Move }[] = [
@@ -117,6 +123,31 @@ const KIND_NAMES: Record<string, string> = {
   ellipse: 'Эллипс',
   text: 'Текст',
   point: 'Точка',
+  dim: 'Размер',
+  leader: 'Выноска',
+  dev: 'Отклонение',
+}
+
+/* форматы листов ГОСТ 2.301 (альбомная, мм) */
+const SHEET_FORMATS: Record<string, [number, number]> = {
+  'А4': [297, 210],
+  'А3': [420, 297],
+  'А2': [594, 420],
+  'А1': [841, 594],
+  'А0': [1189, 841],
+}
+
+const GEO_PROJ = 'ПРОЕКТ'
+const GEO_FACT = 'ФАКТ'
+const GEO_DEV = 'ОТКЛОНЕНИЯ'
+
+interface DevRow {
+  name: string
+  dx: number
+  dy: number
+  dz: number | null
+  plan: number
+  over: boolean
 }
 
 export function SchemeApp() {
@@ -150,6 +181,12 @@ export function SchemeApp() {
   const layerInputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const [isFs, setIsFs] = useState(false)
+  const [sheetFmt, setSheetFmt] = useState('А3')
+  const [geoRole, setGeoRole] = useState<'fact' | 'proj'>('fact')
+  const [geoTol, setGeoTol] = useState('0.05')
+  const [geoRadius, setGeoRadius] = useState('5')
+  const [devRows, setDevRows] = useState<DevRow[]>([])
+  const cogoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const onFs = () => setIsFs(!!document.fullscreenElement)
@@ -417,6 +454,187 @@ export function SchemeApp() {
     record()
     const set = new Set(selectedIds)
     setDoc((d) => ({ ...d, entities: d.entities.map((e) => (set.has(e.id) ? { ...e, color } : e)) }))
+  }
+  const patchSel = (patch: Partial<CadEntity>) => {
+    if (!selEntity) return
+    setDoc((d) => ({
+      ...d,
+      entities: d.entities.map((x) => (x.id === selEntity.id ? ({ ...x, ...patch } as CadEntity) : x)),
+    }))
+  }
+  const selInfo = useMemo(() => {
+    if (!selEntity) return ''
+    const f = (v: number) => v.toFixed(2)
+    switch (selEntity.kind) {
+      case 'poly': {
+        const p = polyPerimeter(selEntity.pts, selEntity.closed)
+        return selEntity.closed ? `P = ${f(p)} · S = ${f(polyArea(selEntity.pts, true))}` : `L = ${f(p)}`
+      }
+      case 'circle':
+        return `R = ${f(selEntity.r)} · L = ${f(2 * Math.PI * selEntity.r)} · S = ${f(Math.PI * selEntity.r ** 2)}`
+      case 'arc': {
+        let span = (selEntity.a2 - selEntity.a1) % 360
+        if (span <= 0) span += 360
+        return `R = ${f(selEntity.r)} · L = ${f((span / 360) * 2 * Math.PI * selEntity.r)}`
+      }
+      case 'line':
+        return `L = ${f(Math.hypot(selEntity.x2 - selEntity.x1, selEntity.y2 - selEntity.y1))}`
+      case 'dim':
+        return `Длина = ${f(Math.hypot(selEntity.x2 - selEntity.x1, selEntity.y2 - selEntity.y1))}`
+      case 'leader': {
+        let l = 0
+        for (let i = 1; i < selEntity.pts.length; i++) l += dist(selEntity.pts[i - 1], selEntity.pts[i])
+        return `L = ${f(l)}`
+      }
+      case 'dev':
+        return `Δплан = ${f(Math.hypot(selEntity.bx - selEntity.ax, selEntity.by - selEntity.ay))}`
+      default:
+        return ''
+    }
+  }, [selEntity])
+
+  /* -------- рамка листа ГОСТ + штамп -------- */
+  const insertSheet = () => {
+    const [w, h] = SHEET_FORMATS[sheetFmt] ?? SHEET_FORMATS['А3']
+    const b = doc.entities.length ? entitiesBounds() : { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } }
+    const cx = (b.min.x + b.max.x) / 2
+    const cy = (b.min.y + b.max.y) / 2
+    const x0 = cx - w / 2
+    const y0 = cy - h / 2
+    record()
+    const rect = (x: number, y: number, rw: number, rh: number): CadEntity => ({
+      id: newId(), kind: 'poly', layer: 'ОФОРМЛЕНИЕ', closed: true,
+      pts: [
+        { x, y },
+        { x: x + rw, y },
+        { x: x + rw, y: y + rh },
+        { x, y: y + rh },
+      ],
+    })
+    /* внешняя рамка + внутренняя (поля 20 слева, 5 остальные) + штамп в правом нижнем углу */
+    const ents = [
+      rect(x0, y0, w, h),
+      rect(x0 + 20, y0 + 5, w - 25, h - 10),
+    ]
+    setDoc((d) => ({
+      layers: d.layers.some((l) => l.name === 'ОФОРМЛЕНИЕ') ? d.layers : [...d.layers, { name: 'ОФОРМЛЕНИЕ', color: 7, visible: true }],
+      entities: [...d.entities, ...ents],
+    }))
+    setStamps((s) => [
+      ...s,
+      { id: newId(), x: x0 + w - 5 - 185, y: y0 + 5, kind: 'is', fields: { doc: 'ИС', sheet: '1' } },
+    ])
+    flash(true, `Лист ${sheetFmt}: рамка и штамп добавлены`)
+  }
+  const entitiesBounds = () => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const e of doc.entities) {
+      const b = entityBBox(e)
+      if (b.min.x < minX) minX = b.min.x
+      if (b.min.y < minY) minY = b.min.y
+      if (b.max.x > maxX) maxX = b.max.x
+      if (b.max.y > maxY) maxY = b.max.y
+    }
+    return { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } }
+  }
+
+  /* -------- геодезия: импорт COGO + отклонения -------- */
+  const importCogo = async (f: File) => {
+    try {
+      const text = await f.text()
+      const target = geoRole === 'fact' ? GEO_FACT : GEO_PROJ
+      const added: CadEntity[] = []
+      for (const rawLine of text.split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line || line.startsWith('#') || line.startsWith('//')) continue
+        /* разделитель: ; или таб/пробелы или запятая */
+        let parts = line.split(';')
+        if (parts.length < 2) parts = line.split(/\s+/)
+        if (parts.length < 2) parts = line.split(',')
+        const toNum = (s: string) => parseFloat(s.trim().replace(',', '.'))
+        let name = ''
+        let nums = parts.map(toNum).filter((n) => isFinite(n))
+        if (parts.length > 2 && !isFinite(toNum(parts[0]))) {
+          name = parts[0].trim()
+          nums = parts.slice(1).map(toNum).filter((n) => isFinite(n))
+        }
+        if (nums.length < 2) continue
+        added.push({
+          id: newId(), kind: 'point', layer: target,
+          x: nums[0], y: nums[1],
+          ...(nums[2] !== undefined ? { z: nums[2] } : {}),
+          ...(name ? { name } : {}),
+        })
+      }
+      if (added.length === 0) {
+        flash(false, 'Не удалось распознать точки (формат: имя;x;y[;z] или x;y[;z])')
+        return
+      }
+      record()
+      setDoc((d) => ({
+        layers: d.layers.some((l) => l.name === target) ? d.layers : [...d.layers, { name: target, color: geoRole === 'fact' ? 1 : 4, visible: true }],
+        entities: [...d.entities, ...added],
+      }))
+      flash(true, `Импортировано ${added.length} точек в слой «${target}»`)
+    } catch {
+      flash(false, 'Ошибка чтения файла точек')
+    } finally {
+      if (cogoRef.current) cogoRef.current.value = ''
+    }
+  }
+
+  const computeDeviations = () => {
+    const tol = parseFloat(geoTol.replace(',', '.')) || 0.05
+    const rad = parseFloat(geoRadius.replace(',', '.')) || 5
+    const pts = (layer: string) =>
+      doc.entities.filter((e): e is Extract<CadEntity, { kind: 'point' }> => e.kind === 'point' && e.layer === layer)
+    const proj = pts(GEO_PROJ)
+    const fact = pts(GEO_FACT)
+    if (proj.length === 0 || fact.length === 0) {
+      flash(false, `Нужны точки на слоях «${GEO_PROJ}» и «${GEO_FACT}»`)
+      return
+    }
+    const devs: CadEntity[] = []
+    const rows: DevRow[] = []
+    for (const fp of fact) {
+      /* сопоставление: по имени, иначе ближайшая в радиусе */
+      let best = fp.name ? proj.find((p) => p.name === fp.name) : undefined
+      let bestD = rad
+      if (!best) {
+        for (const p of proj) {
+          const dd = dist(p, fp)
+          if (dd < bestD) {
+            bestD = dd
+            best = p
+          }
+        }
+      }
+      if (!best) continue
+      const dx = fp.x - best.x
+      const dy = fp.y - best.y
+      const dz = fp.z !== undefined && best.z !== undefined ? fp.z - best.z : null
+      const plan = Math.hypot(dx, dy)
+      const over = plan > tol || (dz !== null && Math.abs(dz) > tol)
+      const label =
+        `Δx=${fmt(dx)} Δy=${fmt(dy)}` + (dz !== null ? ` Δh=${fmt(dz)}` : '')
+      devs.push({
+        id: newId(), kind: 'dev', layer: GEO_DEV,
+        ax: best.x, ay: best.y, bx: fp.x, by: fp.y,
+        label, over, h: Math.max(0.5, Math.min(20, plan * 0.4)),
+      })
+      rows.push({ name: fp.name ?? best.name ?? `Т${rows.length + 1}`, dx, dy, dz, plan, over })
+    }
+    if (devs.length === 0) {
+      flash(false, 'Ни одна фактическая точка не сопоставлена с проектной (увеличьте радиус)')
+      return
+    }
+    record()
+    setDoc((d) => ({
+      layers: d.layers.some((l) => l.name === GEO_DEV) ? d.layers : [...d.layers, { name: GEO_DEV, color: 1, visible: true }],
+      entities: [...d.entities.filter((e) => e.kind !== 'dev'), ...devs],
+    }))
+    setDevRows(rows)
+    flash(true, `Отклонений: ${devs.length}, превышений допуска: ${rows.filter((r) => r.over).length}`)
   }
 
   /* -------- штампы -------- */
@@ -782,7 +1000,7 @@ export function SchemeApp() {
         {/* центр: тулбар сверху + панель сбоку + холст */}
         <div className="flex min-w-0 flex-1 flex-col">
           {/* верхняя панель инструментов */}
-          <div className="flex items-center gap-1 border-b border-black/10 bg-white px-3 py-1.5">
+          <div className="flex flex-wrap items-center gap-1 border-b border-black/10 bg-white px-3 py-1.5">
             {TOP_TOOLS.map((t) => {
               const Icon = t.icon
               return (
@@ -897,6 +1115,7 @@ export function SchemeApp() {
               <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Свойства объекта</div>
               <div className="mb-1 text-[11px] text-[#86868B]">
                 {KIND_NAMES[selEntity.kind] ?? selEntity.kind}
+                {selInfo && <span className="ml-1.5 text-[#0071E3]">{selInfo}</span>}
               </div>
               <label className="block">
                 <span className="mb-0.5 block text-[10px] text-[#86868B]">Слой</span>
@@ -922,16 +1141,79 @@ export function SchemeApp() {
                 </div>
               </div>
               {selEntity.kind === 'text' && (
+                <>
+                  <label className="mt-1.5 block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Текст</span>
+                    <input
+                      className={inputCls}
+                      value={selEntity.text}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setDoc((d) => ({ ...d, entities: d.entities.map((x) => (x.id === selEntity.id && x.kind === 'text' ? { ...x, text: v } : x)) }))
+                      }}
+                    />
+                  </label>
+                  <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                    <label className="block">
+                      <span className="mb-0.5 block text-[10px] text-[#86868B]">Высота</span>
+                      <input className={inputCls} type="number" step="0.5" value={selEntity.h}
+                        onChange={(e) => patchSel({ h: parseFloat(e.target.value) || selEntity.h })} />
+                    </label>
+                    <label className="block">
+                      <span className="mb-0.5 block text-[10px] text-[#86868B]">Угол, °</span>
+                      <input className={inputCls} type="number" step="15" value={selEntity.rot}
+                        onChange={(e) => patchSel({ rot: parseFloat(e.target.value) || 0 })} />
+                    </label>
+                  </div>
+                </>
+              )}
+              {selEntity.kind === 'point' && (
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Имя точки</span>
+                    <input className={inputCls} value={selEntity.name ?? ''}
+                      onChange={(e) => patchSel({ name: e.target.value })} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Отметка Z</span>
+                    <input className={inputCls} type="number" step="0.001" value={selEntity.z ?? ''}
+                      onChange={(e) => patchSel({ z: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                  </label>
+                </div>
+              )}
+              {selEntity.kind === 'dim' && (
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Подпись (пусто = длина)</span>
+                    <input className={inputCls} value={selEntity.label ?? ''}
+                      onChange={(e) => patchSel({ label: e.target.value || undefined })} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Высота текста</span>
+                    <input className={inputCls} type="number" step="0.5" value={selEntity.h}
+                      onChange={(e) => patchSel({ h: parseFloat(e.target.value) || selEntity.h })} />
+                  </label>
+                </div>
+              )}
+              {selEntity.kind === 'leader' && (
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Текст выноски</span>
+                    <input className={inputCls} value={selEntity.text}
+                      onChange={(e) => patchSel({ text: e.target.value })} />
+                  </label>
+                  <label className="block">
+                    <span className="mb-0.5 block text-[10px] text-[#86868B]">Высота текста</span>
+                    <input className={inputCls} type="number" step="0.5" value={selEntity.h}
+                      onChange={(e) => patchSel({ h: parseFloat(e.target.value) || selEntity.h })} />
+                  </label>
+                </div>
+              )}
+              {selEntity.kind === 'dev' && (
                 <label className="mt-1.5 block">
-                  <span className="mb-0.5 block text-[10px] text-[#86868B]">Текст</span>
-                  <input
-                    className={inputCls}
-                    value={selEntity.text}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      setDoc((d) => ({ ...d, entities: d.entities.map((x) => (x.id === selEntity.id && x.kind === 'text' ? { ...x, text: v } : x)) }))
-                    }}
-                  />
+                  <span className="mb-0.5 block text-[10px] text-[#86868B]">Подпись отклонения</span>
+                  <input className={inputCls} value={selEntity.label}
+                    onChange={(e) => patchSel({ label: e.target.value })} />
                 </label>
               )}
             </div>
@@ -959,6 +1241,77 @@ export function SchemeApp() {
               </div>
             </div>
           )}
+          {/* лист: рамка ГОСТ + штамп */}
+          <div className="mb-5">
+            <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Лист (оформление)</div>
+            <div className="mb-1 text-[11px] text-[#86868B]">Рамка по ГОСТ 2.301 и основная надпись в правом нижнем углу</div>
+            <div className="flex gap-1.5">
+              <select className={inputCls} value={sheetFmt} onChange={(e) => setSheetFmt(e.target.value)}>
+                {Object.keys(SHEET_FORMATS).map((f) => (
+                  <option key={f} value={f}>{f}</option>
+                ))}
+              </select>
+              <button type="button" onClick={insertSheet}
+                className="shrink-0 rounded-lg bg-black/5 px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
+                Вставить
+              </button>
+            </div>
+          </div>
+
+          {/* геодезия: COGO + отклонения факт/проект */}
+          <div className="mb-5">
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">
+              <Crosshair className="h-3.5 w-3.5" /> Геодезия (отклонения)
+            </div>
+            <div className="mb-1 text-[11px] text-[#86868B]">
+              Импорт точек CSV/TXT (имя;x;y[;z] или x;y[;z]) на слой «{GEO_PROJ}» или «{GEO_FACT}», затем сопоставление и размеры-отклонения
+            </div>
+            <div className="mb-1.5 flex gap-1.5">
+              <select className={inputCls} value={geoRole} onChange={(e) => setGeoRole(e.target.value as 'fact' | 'proj')}>
+                <option value="fact">Факт (замеры)</option>
+                <option value="proj">Проект</option>
+              </select>
+              <button type="button" onClick={() => cogoRef.current?.click()}
+                className="shrink-0 rounded-lg bg-black/5 px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
+                Импорт
+              </button>
+              <input ref={cogoRef} type="file" accept=".csv,.txt" className="hidden"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCogo(f) }} />
+            </div>
+            <div className="mb-1.5 grid grid-cols-2 gap-1.5">
+              <label className="block">
+                <span className="mb-0.5 block text-[10px] text-[#86868B]">Допуск</span>
+                <input className={inputCls} value={geoTol} onChange={(e) => setGeoTol(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className="mb-0.5 block text-[10px] text-[#86868B]">Радиус поиска</span>
+                <input className={inputCls} value={geoRadius} onChange={(e) => setGeoRadius(e.target.value)} />
+              </label>
+            </div>
+            <button type="button" onClick={computeDeviations}
+              className="w-full rounded-lg bg-[#0071E3]/10 px-2.5 py-1.5 text-xs font-medium text-[#0071E3] transition-colors hover:bg-[#0071E3]/20">
+              Проставить отклонения
+            </button>
+            {devRows.length > 0 && (
+              <div className="mt-2 overflow-hidden rounded-lg border border-black/10">
+                <div className="grid grid-cols-[1fr_52px_52px_52px_40px] gap-px bg-black/5 px-1.5 py-1 text-[9px] font-semibold text-[#6E6E73] uppercase">
+                  <span>Точка</span><span>Δx</span><span>Δy</span><span>Δh</span><span>Δпл</span>
+                </div>
+                <div className="max-h-44 overflow-y-auto">
+                  {devRows.map((r, i) => (
+                    <div key={i} className={`grid grid-cols-[1fr_52px_52px_52px_40px] gap-px px-1.5 py-1 font-mono text-[10px] ${r.over ? 'bg-red-50 text-red-600' : 'text-[#1D1D1F]'}`}>
+                      <span className="truncate">{r.name}</span>
+                      <span>{fmt(r.dx)}</span>
+                      <span>{fmt(r.dy)}</span>
+                      <span>{r.dz === null ? '—' : fmt(r.dz)}</span>
+                      <span className={r.over ? 'font-bold' : ''}>{fmt(r.plan)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
           {table(volumes, setVolumes, 'Объёмы выполненных работ', 'Работы, отображённые на исполнительной схеме')}
           {table(materials, setMaterials, 'Применённые материалы', 'Материалы по исполнительной схеме')}
         </aside>

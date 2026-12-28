@@ -146,9 +146,36 @@ function normEntity(e: AnyEnt, layerOverride: string | undefined, xf: Xf): CadEn
     }
   }
   if (t === 'POINT') {
-    const p = pt(e.position)
-    const pp = xfPt(xf, p.x, p.y)
-    return { id: newId(), kind: 'point', layer, color, x: pp.x, y: pp.y }
+    const p = e.position as { x?: number; y?: number; z?: number } | undefined
+    const pp = xfPt(xf, num(p?.x), num(p?.y))
+    const z = num(p?.z)
+    return { id: newId(), kind: 'point', layer, color, x: pp.x, y: pp.y, ...(z ? { z } : {}) }
+  }
+  if (t === 'DIMENSION') {
+    /* размер: две точки измерения (13,23 / 14,24) + точка на размерной линии (10,20) */
+    const p1 = e.defPoint2 ? pt(e.defPoint2) : null
+    const p2 = e.defPoint3 ? pt(e.defPoint3) : null
+    const dp = e.defPoint ? pt(e.defPoint) : e.anchorPoint ? pt(e.anchorPoint) : null
+    if (!p1 || !p2 || !dp) return null
+    const a = xfPt(xf, p1.x, p1.y)
+    const b = xfPt(xf, p2.x, p2.y)
+    const d = xfPt(xf, dp.x, dp.y)
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const l = Math.hypot(dx, dy) || 1
+    const off = (-dy / l) * (d.x - a.x) + (dx / l) * (d.y - a.y)
+    return {
+      id: newId(), kind: 'dim', layer, color,
+      x1: a.x, y1: a.y, x2: b.x, y2: b.y, off,
+      h: num(e.textHeight, 2.5) * xfScale(xf),
+      ...(e.text && String(e.text) !== '<>' ? { label: String(e.text) } : {}),
+    }
+  }
+  if (t === 'LEADER' || t === 'MULTILEADER') {
+    const v = (e.vertices as { x?: number; y?: number }[] | undefined) ?? []
+    if (v.length < 2) return null
+    const pts = v.map((p) => xfPt(xf, num(p.x), num(p.y)))
+    return { id: newId(), kind: 'leader', layer, color, pts, text: '', h: num(e.textHeight, 2.5) * xfScale(xf) }
   }
   if (t === 'SOLID' || t === 'TRACE' || t === '3DFACE') {
     const v = (e.vertices as { x?: number; y?: number }[] | undefined) ?? []
@@ -223,6 +250,25 @@ export function parseDxf(text: string): CadDoc {
 
 /* ---------- модель → DXF ---------- */
 
+/* число без хвостовых нулей для подписей */
+export const fmt = (v: number, digits = 3) =>
+  parseFloat(v.toFixed(digits)).toString()
+
+/* замкнутая стрелка-треугольник: tip — остриё, dir — направление внутрь */
+function arrow(d: Drawing, tip: { x: number; y: number }, dir: { x: number; y: number }, size: number) {
+  const px = -dir.y
+  const py = dir.x
+  const w = size * 0.32
+  d.drawPolyline(
+    [
+      [tip.x, tip.y],
+      [tip.x + dir.x * size + px * w, tip.y + dir.y * size + py * w],
+      [tip.x + dir.x * size - px * w, tip.y + dir.y * size - py * w],
+    ],
+    true,
+  )
+}
+
 export function buildDxf(doc: CadDoc): string {
   const d = new Drawing()
   d.setUnits('Millimeters')
@@ -262,9 +308,56 @@ export function buildDxf(doc: CadDoc): string {
       case 'text':
         d.drawText(e.x, e.y, e.h, e.rot, e.text.replace(/\n/g, ' '))
         break
-      case 'point':
+      case 'point': {
         d.drawPoint(e.x, e.y)
+        const lbl = [e.name, e.z !== undefined ? `h=${fmt(e.z)}` : ''].filter(Boolean).join(' ')
+        if (lbl) d.drawText(e.x + 1, e.y + 1, 1.8, 0, lbl)
         break
+      }
+      case 'dim': {
+        const dx = e.x2 - e.x1
+        const dy = e.y2 - e.y1
+        const l = Math.hypot(dx, dy) || 1
+        const nx = -dy / l
+        const ny = dx / l
+        const d1 = { x: e.x1 + nx * e.off, y: e.y1 + ny * e.off }
+        const d2 = { x: e.x2 + nx * e.off, y: e.y2 + ny * e.off }
+        const ov = e.h * 0.4
+        d.drawLine(e.x1 + nx * ov, e.y1 + ny * ov, d1.x + nx * ov, d1.y + ny * ov)
+        d.drawLine(e.x2 + nx * ov, e.y2 + ny * ov, d2.x + nx * ov, d2.y + ny * ov)
+        d.drawLine(d1.x, d1.y, d2.x, d2.y)
+        arrow(d, d1, { x: dx / l, y: dy / l }, e.h * 0.9)
+        arrow(d, d2, { x: -dx / l, y: -dy / l }, e.h * 0.9)
+        const ang = Math.atan2(dy, dx) * 180 / Math.PI
+        const txt = e.label ?? fmt(l)
+        const mx = (d1.x + d2.x) / 2 - (txt.length * e.h * 0.6) / 2 * Math.cos(ang * Math.PI / 180) - nx * Math.sign(e.off) * e.h * 0.3
+        const my = (d1.y + d2.y) / 2 - (txt.length * e.h * 0.6) / 2 * Math.sin(ang * Math.PI / 180) - ny * Math.sign(e.off) * e.h * 0.3
+        d.drawText(mx, my, e.h, ang, txt)
+        break
+      }
+      case 'leader': {
+        d.drawPolyline(e.pts.map((p) => [p.x, p.y]), false)
+        if (e.pts.length >= 2) {
+          const a = e.pts[0]
+          const b = e.pts[1]
+          const l = Math.hypot(b.x - a.x, b.y - a.y) || 1
+          arrow(d, a, { x: (b.x - a.x) / l, y: (b.y - a.y) / l }, e.h * 0.9)
+        }
+        const last = e.pts[e.pts.length - 1]
+        if (e.text) d.drawText(last.x, last.y + e.h * 0.4, e.h, 0, e.text.replace(/\n/g, ' '))
+        break
+      }
+      case 'dev': {
+        d.drawLine(e.ax, e.ay, e.bx, e.by)
+        const l = Math.hypot(e.bx - e.ax, e.by - e.ay) || 1
+        arrow(d, { x: e.bx, y: e.by }, { x: -(e.bx - e.ax) / l, y: -(e.by - e.ay) / l }, e.h * 0.9)
+        if (e.label) {
+          const nx = -(e.by - e.ay) / l
+          const ny = (e.bx - e.ax) / l
+          d.drawText((e.ax + e.bx) / 2 + nx * e.h * 0.4, (e.ay + e.by) / 2 + ny * e.h * 0.4, e.h, 0, e.label)
+        }
+        break
+      }
     }
   }
   return d.toDxfString()
@@ -291,6 +384,24 @@ export function docBounds(doc: CadDoc): { min: Pt; max: Pt } {
       }
       case 'text': add(e.x, e.y); add(e.x + e.text.length * e.h * 0.6, e.y + e.h); break
       case 'point': add(e.x, e.y); break
+      case 'dim': {
+        const dx = e.x2 - e.x1
+        const dy = e.y2 - e.y1
+        const l = Math.hypot(dx, dy) || 1
+        const nx = -dy / l
+        const ny = dx / l
+        add(e.x1, e.y1); add(e.x2, e.y2)
+        add(e.x1 + nx * e.off, e.y1 + ny * e.off)
+        add(e.x2 + nx * e.off, e.y2 + ny * e.off)
+        break
+      }
+      case 'leader': {
+        for (const p of e.pts) add(p.x, p.y)
+        const last = e.pts[e.pts.length - 1]
+        if (last) add(last.x + e.text.length * e.h * 0.6, last.y + e.h)
+        break
+      }
+      case 'dev': add(e.ax, e.ay); add(e.bx, e.by); break
     }
   }
   if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 100; maxY = 100 }

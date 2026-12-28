@@ -6,6 +6,19 @@ const DEG = 180 / Math.PI
 
 export const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
 
+/* концы размерной линии dim: d1,d2 = концы на линии отступа, n — единичная нормаль */
+export function dimGeom(e: { x1: number; y1: number; x2: number; y2: number; off: number }): { d1: Pt; d2: Pt; n: Pt } {
+  const dx = e.x2 - e.x1
+  const dy = e.y2 - e.y1
+  const l = Math.hypot(dx, dy) || 1
+  const n = { x: -dy / l, y: dx / l }
+  return {
+    n,
+    d1: { x: e.x1 + n.x * e.off, y: e.y1 + n.y * e.off },
+    d2: { x: e.x2 + n.x * e.off, y: e.y2 + n.y * e.off },
+  }
+}
+
 /* ---------- точки сущности для привязок ---------- */
 
 export function entityVertices(e: CadEntity): Pt[] {
@@ -24,6 +37,22 @@ export function entityVertices(e: CadEntity): Pt[] {
     case 'text':
     case 'point':
       return [{ x: e.x, y: e.y }]
+    case 'dim': {
+      const g = dimGeom(e)
+      return [
+        { x: e.x1, y: e.y1 },
+        { x: e.x2, y: e.y2 },
+        g.d1,
+        g.d2,
+      ]
+    }
+    case 'leader':
+      return e.pts
+    case 'dev':
+      return [
+        { x: e.ax, y: e.ay },
+        { x: e.bx, y: e.by },
+      ]
   }
 }
 
@@ -55,6 +84,21 @@ export function entityMidpoints(e: CadEntity): Pt[] {
         y: e.cy + e.r * Math.sin(a * RAD),
       }))
     }
+    case 'dim': {
+      const g = dimGeom(e)
+      return [
+        mid({ x: e.x1, y: e.y1 }, g.d1),
+        mid({ x: e.x2, y: e.y2 }, g.d2),
+        mid(g.d1, g.d2),
+      ]
+    }
+    case 'leader': {
+      const out: Pt[] = []
+      for (let i = 0; i < e.pts.length - 1; i++) out.push(mid(e.pts[i], e.pts[i + 1]))
+      return out
+    }
+    case 'dev':
+      return [mid({ x: e.ax, y: e.ay }, { x: e.bx, y: e.by })]
     default:
       return []
   }
@@ -65,6 +109,21 @@ export function entitySegments(e: CadEntity): [Pt, Pt][] {
   switch (e.kind) {
     case 'line':
       return [[{ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }]]
+    case 'dim': {
+      const g = dimGeom(e)
+      return [
+        [{ x: e.x1, y: e.y1 }, g.d1],
+        [{ x: e.x2, y: e.y2 }, g.d2],
+        [g.d1, g.d2],
+      ]
+    }
+    case 'leader': {
+      const out: [Pt, Pt][] = []
+      for (let i = 0; i < e.pts.length - 1; i++) out.push([e.pts[i], e.pts[i + 1]])
+      return out
+    }
+    case 'dev':
+      return [[{ x: e.ax, y: e.ay }, { x: e.bx, y: e.by }]]
     case 'poly': {
       const out: [Pt, Pt][] = []
       const n = e.pts.length
@@ -173,6 +232,20 @@ export function entityBBox(e: CadEntity): { min: Pt; max: Pt } {
     }
     case 'point':
       return { min: { x: e.x, y: e.y }, max: { x: e.x, y: e.y } }
+    case 'dim': {
+      const g = dimGeom(e)
+      pts.push({ x: e.x1, y: e.y1 }, { x: e.x2, y: e.y2 }, g.d1, g.d2)
+      break
+    }
+    case 'leader': {
+      const last = e.pts[e.pts.length - 1] ?? { x: 0, y: 0 }
+      const w = Math.max(e.text.length, 1) * e.h * 0.62
+      pts.push(...e.pts, { x: last.x + w, y: last.y + e.h * 1.4 })
+      break
+    }
+    case 'dev':
+      pts.push({ x: e.ax, y: e.ay }, { x: e.bx, y: e.by })
+      break
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const p of pts) {
@@ -227,6 +300,12 @@ export function translateEntity(e: CadEntity, dx: number, dy: number): CadEntity
     case 'text':
     case 'point':
       return { ...e, x: e.x + dx, y: e.y + dy }
+    case 'dim':
+      return { ...e, x1: e.x1 + dx, y1: e.y1 + dy, x2: e.x2 + dx, y2: e.y2 + dy }
+    case 'leader':
+      return { ...e, pts: e.pts.map(t) }
+    case 'dev':
+      return { ...e, ax: e.ax + dx, ay: e.ay + dy, bx: e.bx + dx, by: e.by + dy }
   }
 }
 
@@ -263,6 +342,18 @@ export function rotateEntity(e: CadEntity, c: Pt, deg: number): CadEntity {
       const p = r({ x: e.x, y: e.y })
       return { ...e, x: p.x, y: p.y }
     }
+    case 'dim': {
+      const a = r({ x: e.x1, y: e.y1 })
+      const b = r({ x: e.x2, y: e.y2 })
+      return { ...e, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+    }
+    case 'leader':
+      return { ...e, pts: e.pts.map(r) }
+    case 'dev': {
+      const a = r({ x: e.ax, y: e.ay })
+      const b = r({ x: e.bx, y: e.by })
+      return { ...e, ax: a.x, ay: a.y, bx: b.x, by: b.y }
+    }
   }
 }
 
@@ -292,6 +383,18 @@ export function scaleEntity(e: CadEntity, c: Pt, k: number): CadEntity {
     case 'point': {
       const p = s({ x: e.x, y: e.y })
       return { ...e, x: p.x, y: p.y }
+    }
+    case 'dim': {
+      const a = s({ x: e.x1, y: e.y1 })
+      const b = s({ x: e.x2, y: e.y2 })
+      return { ...e, x1: a.x, y1: a.y, x2: b.x, y2: b.y, off: e.off * k, h: e.h * k }
+    }
+    case 'leader':
+      return { ...e, pts: e.pts.map(s), h: e.h * k }
+    case 'dev': {
+      const a = s({ x: e.ax, y: e.ay })
+      const b = s({ x: e.bx, y: e.by })
+      return { ...e, ax: a.x, ay: a.y, bx: b.x, by: b.y, h: e.h * k }
     }
   }
 }
@@ -329,6 +432,19 @@ export function mirrorEntity(e: CadEntity, a: Pt, b: Pt): CadEntity {
     case 'point': {
       const p = m({ x: e.x, y: e.y })
       return { ...e, x: p.x, y: p.y }
+    }
+    case 'dim': {
+      const p1 = m({ x: e.x1, y: e.y1 })
+      const p2 = m({ x: e.x2, y: e.y2 })
+      /* отражение переворачивает сторону размерной линии */
+      return { ...e, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, off: -e.off }
+    }
+    case 'leader':
+      return { ...e, pts: e.pts.map(m) }
+    case 'dev': {
+      const pa = m({ x: e.ax, y: e.ay })
+      const pb = m({ x: e.bx, y: e.by })
+      return { ...e, ax: pa.x, ay: pa.y, bx: pb.x, by: pb.y }
     }
   }
 }

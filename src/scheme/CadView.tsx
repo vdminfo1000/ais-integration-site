@@ -3,6 +3,7 @@ import type { CadDoc, CadEntity, Pt, Stamp } from './types'
 import { aciColor, docBounds } from './dxf'
 import {
   arcFrom3,
+  dimGeom,
   dist,
   entityInRect,
   findSnap,
@@ -15,10 +16,12 @@ import {
   translateEntity,
   type SnapKind,
 } from './edit'
+import { fmt } from './dxf'
 
 export type Tool =
   | 'select' | 'pan' | 'zoomwin'
   | 'line' | 'poly' | 'rect' | 'circle' | 'arc' | 'text' | 'stamp'
+  | 'dim' | 'leader' | 'point'
   | 'move' | 'copy' | 'rotate' | 'mirror' | 'scale' | 'offset'
   | 'dist' | 'area'
 
@@ -119,10 +122,147 @@ function EntityShape({
     case 'point': {
       const s = hit ? 8 : 2
       return (
-        <path
-          d={`M ${e.x - s} ${e.y} L ${e.x + s} ${e.y} M ${e.x} ${e.y - s} L ${e.x} ${e.y + s}`}
-          {...common}
-        />
+        <g>
+          <path
+            d={`M ${e.x - s} ${e.y} L ${e.x + s} ${e.y} M ${e.x} ${e.y - s} L ${e.x} ${e.y + s}`}
+            {...common}
+          />
+          {!hit && (e.name || e.z !== undefined) && (
+            <text
+              x={e.x + s * 0.8}
+              y={-e.y - s * 0.8}
+              transform="scale(1 -1)"
+              fontSize={Math.max(1.2, s * 0.9)}
+              fill={color}
+              stroke="none"
+              style={{ fontFamily: 'Arial, sans-serif' }}
+            >
+              {[e.name, e.z !== undefined ? fmt(e.z) : ''].filter(Boolean).join(' ')}
+            </text>
+          )}
+        </g>
+      )
+    }
+    case 'dim': {
+      const g = dimGeom(e)
+      const dx = e.x2 - e.x1
+      const dy = e.y2 - e.y1
+      const l = Math.hypot(dx, dy) || 1
+      const ux = dx / l
+      const uy = dy / l
+      const ov = e.h * 0.35
+      const aw = e.h * 0.9
+      const awh = aw * 0.32
+      const px = -uy
+      const py = ux
+      const arrowAt = (tip: Pt, dirx: number, diry: number) =>
+        `${tip.x},${tip.y} ${tip.x + dirx * aw + px * awh},${tip.y + diry * aw + py * awh} ${tip.x + dirx * aw - px * awh},${tip.y + diry * aw - py * awh}`
+      if (hit) {
+        return (
+          <g>
+            <line x1={e.x1} y1={e.y1} x2={g.d1.x} y2={g.d1.y} {...common} />
+            <line x1={e.x2} y1={e.y2} x2={g.d2.x} y2={g.d2.y} {...common} />
+            <line x1={g.d1.x} y1={g.d1.y} x2={g.d2.x} y2={g.d2.y} {...common} />
+          </g>
+        )
+      }
+      let ang = (Math.atan2(dy, dx) * 180) / Math.PI
+      if (ang > 90 || ang <= -90) ang += 180
+      const txt = e.label ?? fmt(l)
+      const tx = (g.d1.x + g.d2.x) / 2 + g.n.x * Math.sign(e.off || 1) * e.h * 0.4
+      const ty = (g.d1.y + g.d2.y) / 2 + g.n.y * Math.sign(e.off || 1) * e.h * 0.4
+      return (
+        <g>
+          <line x1={e.x1 + g.n.x * ov} y1={e.y1 + g.n.y * ov} x2={g.d1.x + g.n.x * ov} y2={g.d1.y + g.n.y * ov} {...common} />
+          <line x1={e.x2 + g.n.x * ov} y1={e.y2 + g.n.y * ov} x2={g.d2.x + g.n.x * ov} y2={g.d2.y + g.n.y * ov} {...common} />
+          <line x1={g.d1.x} y1={g.d1.y} x2={g.d2.x} y2={g.d2.y} {...common} />
+          <polygon points={arrowAt(g.d1, ux, uy)} fill={color} stroke="none" />
+          <polygon points={arrowAt(g.d2, -ux, -uy)} fill={color} stroke="none" />
+          <text
+            x={tx}
+            y={-ty}
+            transform={`scale(1 -1) rotate(${-ang} ${tx} ${ty})`}
+            fontSize={e.h}
+            fill={color}
+            stroke="none"
+            textAnchor="middle"
+            style={{ fontFamily: 'Arial, sans-serif' }}
+          >
+            {txt}
+          </text>
+        </g>
+      )
+    }
+    case 'leader': {
+      const ptsStr = e.pts.map((p) => `${p.x},${p.y}`).join(' ')
+      if (hit) return <polyline points={ptsStr} {...common} />
+      const a = e.pts[0]
+      const b = e.pts[1] ?? a
+      const ll = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      const ux = (b.x - a.x) / ll
+      const uy = (b.y - a.y) / ll
+      const aw = e.h * 0.9
+      const awh = aw * 0.32
+      const px = -uy
+      const py = ux
+      const last = e.pts[e.pts.length - 1]
+      return (
+        <g>
+          <polyline points={ptsStr} {...common} />
+          <polygon
+            points={`${a.x},${a.y} ${a.x + ux * aw + px * awh},${a.y + uy * aw + py * awh} ${a.x + ux * aw - px * awh},${a.y + uy * aw - py * awh}`}
+            fill={color}
+            stroke="none"
+          />
+          {e.text ? (
+            <text
+              x={last.x}
+              y={-last.y - e.h * 0.35}
+              transform="scale(1 -1)"
+              fontSize={e.h}
+              fill={color}
+              stroke="none"
+              textAnchor="end"
+              style={{ fontFamily: 'Arial, sans-serif' }}
+            >
+              {e.text}
+            </text>
+          ) : null}
+        </g>
+      )
+    }
+    case 'dev': {
+      if (hit) {
+        return <line x1={e.ax} y1={e.ay} x2={e.bx} y2={e.by} {...common} />
+      }
+      const c = e.over ? '#FF453A' : '#30D158'
+      const dx = e.bx - e.ax
+      const dy = e.by - e.ay
+      const l = Math.hypot(dx, dy) || 1
+      const ux = dx / l
+      const uy = dy / l
+      const aw = e.h * 0.9
+      const awh = aw * 0.32
+      const px = -uy
+      const py = ux
+      const mx = (e.ax + e.bx) / 2 + px * e.h * 0.5
+      const my = (e.ay + e.by) / 2 + py * e.h * 0.5
+      const s = e.h * 0.4
+      return (
+        <g>
+          <path d={`M ${e.ax - s} ${e.ay} L ${e.ax + s} ${e.ay} M ${e.ax} ${e.ay - s} L ${e.ax} ${e.ay + s}`} stroke={c} strokeWidth={1} fill="none" vectorEffect="non-scaling-stroke" />
+          <line x1={e.ax} y1={e.ay} x2={e.bx} y2={e.by} stroke={c} strokeWidth={1.2} fill="none" vectorEffect="non-scaling-stroke" />
+          <polygon
+            points={`${e.bx},${e.by} ${e.bx - ux * aw + px * awh},${e.by - uy * aw + py * awh} ${e.bx - ux * aw - px * awh},${e.by - uy * aw - py * awh}`}
+            fill={c}
+            stroke="none"
+          />
+          {e.label ? (
+            <text x={mx} y={-my} transform="scale(1 -1)" fontSize={e.h} fill={c} stroke="none" textAnchor="middle" style={{ fontFamily: 'Arial, sans-serif' }}>
+              {e.label}
+            </text>
+          ) : null}
+        </g>
       )
     }
   }
@@ -228,6 +368,9 @@ const HINTS: Partial<Record<Tool, string[]>> = {
   arc: ['Первая точка дуги', 'Вторая точка на дуге', 'Третья точка дуги'],
   text: ['Точка вставки текста'],
   stamp: ['Положение штампа'],
+  dim: ['Первая точка измерения', 'Вторая точка измерения', 'Положение размерной линии'],
+  leader: ['Точки выноски (остриё → излом → полка) · Enter — завершить'],
+  point: ['Укажите точку COGO'],
   move: ['Базовая точка переноса', 'Точка назначения'],
   copy: ['Базовая точка копии', 'Точка размещения копии'],
   rotate: ['Базовая точка', 'Опорный угол', 'Новый угол'],
@@ -394,6 +537,12 @@ export function CadView({
     if (tool === 'poly' && draft.length >= 2) {
       onAddEntity({ kind: 'poly', layer: activeLayer, pts: draft, closed: false })
     }
+    if (tool === 'leader' && draft.length >= 2) {
+      const text = draftText?.trim() || window.prompt('Текст выноски:', '')?.trim() || ''
+      let span = 0
+      for (let i = 1; i < draft.length; i++) span += dist(draft[i - 1], draft[i])
+      onAddEntity({ kind: 'leader', layer: activeLayer, pts: draft, text, h: Math.min(50, Math.max(0.5, span * 0.12)) })
+    }
     if (tool === 'area' && draft.length >= 3) {
       const a = polyArea(draft, true)
       const p = polyPerimeter(draft, true)
@@ -401,7 +550,7 @@ export function CadView({
       setMeasure({ kind: 'area', pts: draft, text: `S = ${a.toFixed(2)} · P = ${p.toFixed(2)}`, at: c })
     }
     setDraft([])
-  }, [tool, draft, activeLayer, onAddEntity])
+  }, [tool, draft, activeLayer, draftText, onAddEntity])
 
   const applyEdit = (nd: Pt[]) => {
     /* исполнение модифицирующих инструментов по завершении кликов */
@@ -506,6 +655,29 @@ export function CadView({
       if (arc) onAddEntity({ kind: 'arc', layer: activeLayer, ...arc })
       else onAddEntity({ kind: 'line', layer: activeLayer, x1: nd[0].x, y1: nd[0].y, x2: nd[2].x, y2: nd[2].y })
       setDraft([])
+      return
+    }
+    if (tool === 'point') {
+      onAddEntity({ kind: 'point', layer: activeLayer, x: w.x, y: w.y })
+      return
+    }
+    if (tool === 'dim') {
+      if (nd.length === 3) {
+        const dx = nd[1].x - nd[0].x
+        const dy = nd[1].y - nd[0].y
+        const l = Math.hypot(dx, dy) || 1
+        const off = (-dy / l) * (nd[2].x - nd[0].x) + (dx / l) * (nd[2].y - nd[0].y)
+        onAddEntity({
+          kind: 'dim', layer: activeLayer,
+          x1: nd[0].x, y1: nd[0].y, x2: nd[1].x, y2: nd[1].y, off,
+          h: Math.min(50, Math.max(0.5, l * 0.08)),
+        })
+        setDraft([])
+      } else setDraft(nd)
+      return
+    }
+    if (tool === 'leader') {
+      setDraft(nd)
       return
     }
     if (['move', 'copy', 'rotate', 'mirror', 'scale'].includes(tool) && selEntities.length > 0 && applyEdit(nd)) {
@@ -658,9 +830,23 @@ export function CadView({
       const r = Math.hypot(cursor.x - draft[0].x, cursor.y - draft[0].y)
       return <circle cx={draft[0].x} cy={draft[0].y} r={r} {...dash} />
     }
-    if (tool === 'poly' || tool === 'area') {
+    if (tool === 'poly' || tool === 'area' || tool === 'leader') {
       const pts = [...draft, cursor]
       return <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} {...dash} />
+    }
+    if (tool === 'dim' && draft.length === 2) {
+      const pe: CadEntity = {
+        id: 'preview', kind: 'dim', layer: activeLayer,
+        x1: draft[0].x, y1: draft[0].y, x2: draft[1].x, y2: draft[1].y,
+        off: dimGeom({ x1: draft[0].x, y1: draft[0].y, x2: draft[1].x, y2: draft[1].y, off: 0 }).n.x * (cursor.x - draft[0].x)
+          + dimGeom({ x1: draft[0].x, y1: draft[0].y, x2: draft[1].x, y2: draft[1].y, off: 0 }).n.y * (cursor.y - draft[0].y),
+        h: Math.min(50, Math.max(0.5, dist(draft[0], draft[1]) * 0.08)),
+      }
+      return (
+        <g opacity={0.75}>
+          <EntityShape e={pe} color={col} />
+        </g>
+      )
     }
     if ((tool === 'move' || tool === 'copy' || tool === 'dist') && draft.length === 1) {
       return <line x1={draft[0].x} y1={draft[0].y} x2={cursor.x} y2={cursor.y} {...dash} />
