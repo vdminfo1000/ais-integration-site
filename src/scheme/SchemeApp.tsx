@@ -1,24 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Axis3d,
   Circle,
+  Copy,
   DraftingCompass,
   Eye,
   EyeOff,
   FilePlus2,
+  FlipHorizontal2,
+  Grid3x3,
   Hand,
+  Hexagon,
   Layers,
+  Magnet,
   Minus,
   MousePointer2,
+  Move,
   Plus,
+  Redo2,
+  RotateCw,
+  Ruler,
   Save,
+  Scaling,
+  Spline,
   Square,
   Stamp as StampIcon,
   Trash2,
   Type,
+  Undo2,
   Upload,
+  ZoomIn,
 } from 'lucide-react'
-import { CadView, type Tool } from './CadView'
+import { CadView, type EditOp, type Tool } from './CadView'
 import { buildDxf, dwgToDxf, newId, parseDxf } from './dxf'
+import { mirrorEntity, offsetEntity, rotateEntity, scaleEntity, translateEntity } from './edit'
 import { cloudMe, cloudStore, localStore, type SchemeStore } from './api'
 import type {
   CadDoc,
@@ -33,15 +48,39 @@ import type {
 const inputCls =
   'w-full rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
 
-const TOOLS: { id: Tool; title: string; icon: typeof MousePointer2 }[] = [
-  { id: 'select', title: 'Выбор / удалить', icon: MousePointer2 },
+const TOP_TOOLS: { id: Tool; title: string; icon: typeof MousePointer2 }[] = [
+  { id: 'select', title: 'Выбор (рамка, Shift — добавить)', icon: MousePointer2 },
   { id: 'pan', title: 'Панорама', icon: Hand },
+  { id: 'zoomwin', title: 'Увеличить рамкой', icon: ZoomIn },
   { id: 'line', title: 'Линия', icon: Minus },
   { id: 'poly', title: 'Полилиния', icon: DraftingCompass },
   { id: 'rect', title: 'Прямоугольник', icon: Square },
   { id: 'circle', title: 'Окружность', icon: Circle },
+  { id: 'arc', title: 'Дуга по 3 точкам', icon: Spline },
   { id: 'text', title: 'Текст', icon: Type },
   { id: 'stamp', title: 'Штамп ИС', icon: StampIcon },
+]
+
+const SIDE_TOOLS: { id: Tool; title: string; icon: typeof Move }[] = [
+  { id: 'move', title: 'Перенести', icon: Move },
+  { id: 'copy', title: 'Копировать', icon: Copy },
+  { id: 'rotate', title: 'Повернуть', icon: RotateCw },
+  { id: 'mirror', title: 'Зеркало', icon: FlipHorizontal2 },
+  { id: 'scale', title: 'Масштаб', icon: Scaling },
+  { id: 'offset', title: 'Смещение (подобие)', icon: Copy },
+  { id: 'dist', title: 'Измерить расстояние', icon: Ruler },
+  { id: 'area', title: 'Измерить площадь', icon: Hexagon },
+]
+
+const PALETTE = [
+  { v: 0, c: '#FFFFFF' },   // ПоСлою
+  { v: 0xff0000, c: '#FF0000' },
+  { v: 0xffff00, c: '#FFFF00' },
+  { v: 0x00ff00, c: '#00FF00' },
+  { v: 0x00ffff, c: '#00FFFF' },
+  { v: 0x0000ff, c: '#2E5BFF' },
+  { v: 0xff00ff, c: '#FF00FF' },
+  { v: 0xffa500, c: '#FFA500' },
 ]
 
 const EMPTY_DOC: CadDoc = {
@@ -51,10 +90,15 @@ const EMPTY_DOC: CadDoc = {
 
 const SAMPLE_DXF = `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nLAYER\n2\nДЕМО\n70\n0\n62\n3\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nLINE\n8\nДЕМО\n10\n10\n20\n10\n11\n110\n21\n10\n0\nLINE\n8\nДЕМО\n10\n10\n20\n30\n11\n110\n21\n30\n0\nLINE\n8\nДЕМО\n10\n10\n20\n50\n11\n110\n21\n50\n0\nCIRCLE\n8\n0\n10\n60\n20\n60\n40\n18\n0\nTEXT\n8\nДЕМО\n10\n10\n20\n72\n40\n4\n1\nИсполнительная схема\n0\nENDSEC\n0\nEOF\n`
 
-function LAYER_COLORS(name: string): number {
+function layerColorFor(name: string): number {
   let h = 0
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 240
   return 10 + (h % 240)
+}
+
+interface Snapshot {
+  doc: CadDoc
+  stamps: Stamp[]
 }
 
 export function SchemeApp() {
@@ -68,8 +112,12 @@ export function SchemeApp() {
   const [schemes, setSchemes] = useState<SchemeMeta[]>([])
   const [tool, setTool] = useState<Tool>('select')
   const [activeLayer, setActiveLayer] = useState('0')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [selectedStamp, setSelectedStamp] = useState<string | null>(null)
+  const [snap, setSnap] = useState(true)
+  const [ortho, setOrtho] = useState(false)
+  const [grid, setGrid] = useState(true)
+  const [offsetDist, setOffsetDist] = useState('5')
   const [fitSignal, setFitSignal] = useState(0)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -78,6 +126,65 @@ export function SchemeApp() {
   const [companyName, setCompanyName] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const layerInputRef = useRef<HTMLInputElement>(null)
+
+  /* -------- история (undo/redo) -------- */
+  const pastRef = useRef<Snapshot[]>([])
+  const futureRef = useRef<Snapshot[]>([])
+  const curRef = useRef<Snapshot>({ doc: EMPTY_DOC, stamps: [] })
+  curRef.current = { doc, stamps }
+  const [histTick, setHistTick] = useState(0)
+
+  const record = useCallback(() => {
+    pastRef.current.push(curRef.current)
+    if (pastRef.current.length > 80) pastRef.current.shift()
+    futureRef.current = []
+    setHistTick((n) => n + 1)
+  }, [])
+
+  const undo = useCallback(() => {
+    const s = pastRef.current.pop()
+    if (!s) return
+    futureRef.current.push(curRef.current)
+    setDoc(s.doc)
+    setStamps(s.stamps)
+    setSelectedIds([])
+    setSelectedStamp(null)
+    setHistTick((n) => n + 1)
+  }, [])
+
+  const redo = useCallback(() => {
+    const s = futureRef.current.pop()
+    if (!s) return
+    pastRef.current.push(curRef.current)
+    setDoc(s.doc)
+    setStamps(s.stamps)
+    setSelectedIds([])
+    setSelectedStamp(null)
+    setHistTick((n) => n + 1)
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undo()
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+        e.preventDefault()
+        redo()
+      }
+      if (e.key === 'F8') {
+        e.preventDefault()
+        setOrtho((v) => !v)
+      }
+      if (e.key === 'F9') {
+        e.preventDefault()
+        setSnap((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo, redo])
 
   /* -------- инициализация: облако по ?company_id= или локальный режим -------- */
   useEffect(() => {
@@ -90,11 +197,7 @@ export function SchemeApp() {
     cloudMe()
       .then((u) => {
         const c = u.companies.find((x) => x.id === cid)
-        if (!c) {
-          setAuthState('denied')
-          return
-        }
-        if (!(c.roles ?? []).includes('contractor')) {
+        if (!c || !(c.roles ?? []).includes('contractor')) {
           setAuthState('denied')
           return
         }
@@ -102,9 +205,7 @@ export function SchemeApp() {
         setStore(cloudStore(cid))
         setAuthState('cloud')
       })
-      .catch(() => {
-        setAuthState('denied')
-      })
+      .catch(() => setAuthState('denied'))
   }, [])
 
   const refreshList = useCallback(async (s: SchemeStore) => {
@@ -127,13 +228,9 @@ export function SchemeApp() {
     setBusy(true)
     try {
       const ext = f.name.toLowerCase().split('.').pop()
-      let text: string
-      if (ext === 'dwg') {
-        text = await dwgToDxf(await f.arrayBuffer())
-      } else {
-        text = await f.text()
-      }
+      const text = ext === 'dwg' ? await dwgToDxf(await f.arrayBuffer()) : await f.text()
       const parsed = parseDxf(text)
+      record()
       setDoc(parsed)
       setFileName(f.name)
       setSchemeId(undefined)
@@ -141,7 +238,7 @@ export function SchemeApp() {
       setStamps([])
       setVolumes([])
       setMaterials([])
-      setSelectedId(null)
+      setSelectedIds([])
       setFitSignal((n) => n + 1)
       flash(true, `Загружено: ${f.name} — ${parsed.entities.length} объектов, ${parsed.layers.length} слоёв`)
     } catch (e) {
@@ -154,30 +251,81 @@ export function SchemeApp() {
 
   /* -------- сущности -------- */
   const addEntity = (e: Omit<CadEntity, 'id'>) => {
+    record()
     setDoc((d) => ({ ...d, entities: [...d.entities, { ...e, id: newId() } as CadEntity] }))
   }
 
   const deleteSelected = () => {
     if (selectedStamp) {
+      record()
       setStamps((s) => s.filter((x) => x.id !== selectedStamp))
       setSelectedStamp(null)
       return
     }
-    if (!selectedId) return
-    setDoc((d) => ({ ...d, entities: d.entities.filter((e) => e.id !== selectedId) }))
-    setSelectedId(null)
+    if (selectedIds.length === 0) return
+    record()
+    const set = new Set(selectedIds)
+    setDoc((d) => ({ ...d, entities: d.entities.filter((e) => !set.has(e.id)) }))
+    setSelectedIds([])
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key === 'Delete' || e.key === 'Backspace') && (e.target as HTMLElement).tagName !== 'INPUT') {
+      const tag = (e.target as HTMLElement).tagName
+      if ((e.key === 'Delete' || e.key === 'Backspace') && tag !== 'INPUT' && tag !== 'TEXTAREA') {
         deleteSelected()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectedStamp])
+  }, [selectedIds, selectedStamp])
+
+  /* -------- модификация -------- */
+  const applyEdit = (op: EditOp) => {
+    if (selectedIds.length === 0) return
+    record()
+    const set = new Set(selectedIds)
+    setDoc((d) => {
+      const ents = [...d.entities]
+      const map = new Map(ents.map((e, i) => [e.id, i]))
+      const added: CadEntity[] = []
+      for (const id of set) {
+        const i = map.get(id)
+        if (i === undefined) continue
+        const e = ents[i]
+        let ne: CadEntity | null = null
+        let copy = false
+        switch (op.kind) {
+          case 'move': ne = translateEntity(e, op.dx, op.dy); break
+          case 'copy': ne = translateEntity(e, op.dx, op.dy); copy = true; break
+          case 'rotate': ne = rotateEntity(e, op.c, op.deg); break
+          case 'copyrotate': ne = rotateEntity(e, op.c, op.deg); copy = true; break
+          case 'mirror': ne = mirrorEntity(e, op.a, op.b); break
+          case 'copymirror': ne = mirrorEntity(e, op.a, op.b); copy = true; break
+          case 'scale': ne = scaleEntity(e, op.c, op.k); break
+          case 'copyscale': ne = scaleEntity(e, op.c, op.k); copy = true; break
+        }
+        if (!ne) continue
+        if (copy) added.push({ ...ne, id: newId() })
+        else ents[i] = ne
+      }
+      return { ...d, entities: [...ents, ...added] }
+    })
+    if (op.kind === 'copy' || op.kind.startsWith('copy')) setTool('select')
+  }
+
+  const applyOffset = (entityId: string, d: number, side: Pt) => {
+    const e = doc.entities.find((x) => x.id === entityId)
+    if (!e || !d) return
+    const ne = offsetEntity(e, d, side)
+    if (!ne) {
+      flash(false, 'Смещение не поддерживается для этого объекта')
+      return
+    }
+    record()
+    setDoc((dd) => ({ ...dd, entities: [...dd.entities, ne] }))
+  }
 
   /* -------- слои -------- */
   const toggleLayer = (name: string) => {
@@ -189,13 +337,15 @@ export function SchemeApp() {
   const addLayer = () => {
     const name = layerInputRef.current?.value.trim()
     if (!name || doc.layers.some((l) => l.name === name)) return
-    setDoc((d) => ({ ...d, layers: [...d.layers, { name, color: LAYER_COLORS(name), visible: true }] }))
+    record()
+    setDoc((d) => ({ ...d, layers: [...d.layers, { name, color: layerColorFor(name), visible: true }] }))
     setActiveLayer(name)
     layerInputRef.current!.value = ''
   }
   const removeLayer = (name: string) => {
     if (name === '0') return
     if (!window.confirm(`Удалить слой «${name}» вместе с объектами на нём?`)) return
+    record()
     setDoc((d) => ({
       layers: d.layers.filter((l) => l.name !== name),
       entities: d.entities.filter((e) => e.layer !== name),
@@ -203,8 +353,22 @@ export function SchemeApp() {
     if (activeLayer === name) setActiveLayer('0')
   }
 
+  /* -------- свойства выделенного -------- */
+  const selEntity = selectedIds.length === 1 ? doc.entities.find((e) => e.id === selectedIds[0]) : undefined
+  const setEntityLayer = (layer: string) => {
+    record()
+    const set = new Set(selectedIds)
+    setDoc((d) => ({ ...d, entities: d.entities.map((e) => (set.has(e.id) ? { ...e, layer } : e)) }))
+  }
+  const setEntityColor = (color: number | undefined) => {
+    record()
+    const set = new Set(selectedIds)
+    setDoc((d) => ({ ...d, entities: d.entities.map((e) => (set.has(e.id) ? { ...e, color } : e)) }))
+  }
+
   /* -------- штампы -------- */
   const placeStamp = (p: Pt) => {
+    record()
     setStamps((s) => [...s, { id: newId(), x: p.x, y: p.y, kind: 'is', fields: { doc: 'ИС', sheet: '1' } }])
     setTool('select')
   }
@@ -245,6 +409,7 @@ export function SchemeApp() {
     setBusy(true)
     try {
       const p = await store.load(id)
+      record()
       setDoc(parseDxf(p.dxf))
       setStamps(p.stamps ?? [])
       setVolumes(p.volumes ?? [])
@@ -252,7 +417,7 @@ export function SchemeApp() {
       setSchemeName(p.name)
       setFileName(p.fileName)
       setSchemeId(id)
-      setSelectedId(null)
+      setSelectedIds([])
       setSelectedStamp(null)
       setFitSignal((n) => n + 1)
       flash(true, `Схема «${p.name}» открыта`)
@@ -275,6 +440,7 @@ export function SchemeApp() {
   }
 
   const newScheme = () => {
+    record()
     setDoc(EMPTY_DOC)
     setStamps([])
     setVolumes([])
@@ -282,12 +448,13 @@ export function SchemeApp() {
     setSchemeName('Новая исполнительная схема')
     setFileName(undefined)
     setSchemeId(undefined)
-    setSelectedId(null)
+    setSelectedIds([])
     setSelectedStamp(null)
     setFitSignal((n) => n + 1)
   }
 
   const demoScheme = () => {
+    record()
     setDoc(parseDxf(SAMPLE_DXF))
     setSchemeName('Демо-схема')
     setFitSignal((n) => n + 1)
@@ -334,29 +501,14 @@ export function SchemeApp() {
         {rows.length === 0 && <div className="text-[11px] text-[#86868B]">Пусто</div>}
         {rows.map((r) => (
           <div key={r.id} className="grid grid-cols-[1fr_52px_56px_22px] items-center gap-1">
-            <input
-              className={inputCls}
-              value={r.name}
-              placeholder="Наименование"
-              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, name: e.target.value } : x)))}
-            />
-            <input
-              className={inputCls}
-              value={r.unit}
-              placeholder="ед."
-              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, unit: e.target.value } : x)))}
-            />
-            <input
-              className={inputCls}
-              value={r.qty}
-              placeholder="кол-во"
-              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, qty: e.target.value } : x)))}
-            />
-            <button
-              type="button"
-              onClick={() => setRows((rr) => rr.filter((x) => x.id !== r.id))}
-              className="rounded-md p-1 text-red-500 transition-colors hover:bg-red-50"
-            >
+            <input className={inputCls} value={r.name} placeholder="Наименование"
+              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, name: e.target.value } : x)))} />
+            <input className={inputCls} value={r.unit} placeholder="ед."
+              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, unit: e.target.value } : x)))} />
+            <input className={inputCls} value={r.qty} placeholder="кол-во"
+              onChange={(e) => setRows((rr) => rr.map((x) => (x.id === r.id ? { ...x, qty: e.target.value } : x)))} />
+            <button type="button" onClick={() => setRows((rr) => rr.filter((x) => x.id !== r.id))}
+              className="rounded-md p-1 text-red-500 transition-colors hover:bg-red-50">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -394,21 +546,29 @@ export function SchemeApp() {
     `flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
       tool === t ? 'bg-[#0071E3] text-white' : 'text-[#1D1D1F] hover:bg-black/8'
     }`
+  const sideBtn = (t: Tool) =>
+    `flex h-9 w-9 items-center justify-center rounded-xl transition-colors ${
+      tool === t ? 'bg-[#0071E3] text-white' : 'text-[#1D1D1F] hover:bg-black/8'
+    }`
+  const toggleBtn = (on: boolean) =>
+    `flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+      on ? 'bg-[#0071E3]/15 text-[#0071E3]' : 'text-[#86868B] hover:bg-black/8'
+    }`
 
   return (
     <div className="flex h-screen min-h-0 flex-col bg-[#F5F5F7]">
       {/* верхняя панель */}
       <header className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-2.5">
-        <DraftingCompass className="h-5 w-5 text-[#0071E3]" />
+        <DraftingCompass className="h-5 w-5 shrink-0 text-[#0071E3]" />
         <input
-          className="w-64 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold outline-none transition-colors focus:border-[#0071E3]"
+          className="w-56 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold outline-none transition-colors focus:border-[#0071E3]"
           value={schemeName}
           onChange={(e) => setSchemeName(e.target.value)}
         />
-        <span className="rounded-full bg-black/5 px-2.5 py-1 text-[10px] font-medium text-[#6E6E73]">
+        <span className="shrink-0 rounded-full bg-black/5 px-2.5 py-1 text-[10px] font-medium text-[#6E6E73]">
           {authState === 'cloud' ? `Облако · ${companyName}` : 'Локальный режим'}
         </span>
-        <span className="ml-auto hidden text-[11px] text-[#86868B] md:block">{stats}</span>
+        <span className="ml-auto hidden text-[11px] text-[#86868B] xl:block">{stats}</span>
         <button type="button" onClick={demoScheme} className="rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
           Демо
         </button>
@@ -416,7 +576,7 @@ export function SchemeApp() {
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={busy}
-          className="flex items-center gap-1.5 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
+          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
         >
           <Upload className="h-3.5 w-3.5" />
           {busy ? 'Загрузка…' : 'DWG / DXF'}
@@ -428,14 +588,14 @@ export function SchemeApp() {
           className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void openFile(f) }}
         />
-        <button type="button" onClick={exportDxf} className="rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
+        <button type="button" onClick={exportDxf} className="shrink-0 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
           Экспорт DXF
         </button>
         <button
           type="button"
           onClick={save}
           disabled={busy}
-          className="gloss-btn-primary flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
+          className="gloss-btn-primary flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           Сохранить
@@ -450,7 +610,7 @@ export function SchemeApp() {
 
       <div className="flex min-h-0 flex-1">
         {/* левая колонка: схемы + слои */}
-        <aside className="flex w-60 shrink-0 flex-col border-r border-black/10 bg-white">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-black/10 bg-white lg:flex">
           <div className="border-b border-black/10 p-3">
             <div className="mb-2 flex items-center justify-between">
               <div className="text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">Схемы</div>
@@ -508,10 +668,11 @@ export function SchemeApp() {
           </div>
         </aside>
 
-        {/* центр: тулбар + холст */}
+        {/* центр: тулбар сверху + панель сбоку + холст */}
         <div className="flex min-w-0 flex-1 flex-col">
+          {/* верхняя панель инструментов */}
           <div className="flex items-center gap-1 border-b border-black/10 bg-white px-3 py-1.5">
-            {TOOLS.map((t) => {
+            {TOP_TOOLS.map((t) => {
               const Icon = t.icon
               return (
                 <button key={t.id} type="button" onClick={() => setTool(t.id)} className={toolBtn(t.id)} title={t.title}>
@@ -519,11 +680,19 @@ export function SchemeApp() {
                 </button>
               )
             })}
-            <div className="mx-2 h-5 w-px bg-black/10" />
+            <div className="mx-1.5 h-5 w-px bg-black/10" />
+            <button type="button" onClick={undo} disabled={histTick >= 0 && pastRef.current.length === 0}
+              className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-black/8 disabled:opacity-30" title="Отменить (Ctrl+Z)">
+              <Undo2 className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={redo} disabled={futureRef.current.length === 0}
+              className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-black/8 disabled:opacity-30" title="Повторить (Ctrl+Y)">
+              <Redo2 className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={deleteSelected}
-              disabled={!selectedId && !selectedStamp}
+              disabled={selectedIds.length === 0 && !selectedStamp}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition-colors hover:bg-red-50 disabled:opacity-30"
               title="Удалить выбранное (Del)"
             >
@@ -532,31 +701,117 @@ export function SchemeApp() {
             <button type="button" onClick={() => setFitSignal((n) => n + 1)} className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-black/8" title="Вписать чертёж">
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
             </button>
-            <span className="ml-auto text-[11px] text-[#86868B]">
-              Слой: <b className="text-[#1D1D1F]">{activeLayer}</b>
+            <div className="mx-1.5 h-5 w-px bg-black/10" />
+            {/* привязки и режимы */}
+            <button type="button" onClick={() => setSnap((v) => !v)} className={toggleBtn(snap)} title="Привязки к объектам (F9)">
+              <Magnet className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => setOrtho((v) => !v)} className={toggleBtn(ortho)} title="Орто-режим (F8)">
+              <Axis3d className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => setGrid((v) => !v)} className={toggleBtn(grid)} title="Сетка">
+              <Grid3x3 className="h-4 w-4" />
+            </button>
+            {tool === 'offset' && (
+              <label className="ml-1 flex items-center gap-1 text-[11px] text-[#6E6E73]">
+                d=
+                <input
+                  className="w-14 rounded-lg border border-black/10 px-1.5 py-1 text-xs outline-none focus:border-[#0071E3]"
+                  value={offsetDist}
+                  onChange={(e) => setOffsetDist(e.target.value)}
+                />
+              </label>
+            )}
+            <span className="ml-auto shrink-0 text-[11px] text-[#86868B]">
+              {selectedIds.length > 0 ? `Выбрано: ${selectedIds.length} · ` : ''}Слой: <b className="text-[#1D1D1F]">{activeLayer}</b>
             </span>
           </div>
-          <div className="min-h-0 flex-1">
-            <CadView
-              doc={doc}
-              stamps={stamps}
-              selectedId={selectedId}
-              selectedStamp={selectedStamp}
-              tool={tool}
-              activeLayer={activeLayer}
-              onSelect={setSelectedId}
-              onSelectStamp={setSelectedStamp}
-              onAddEntity={addEntity}
-              onStampPlace={placeStamp}
-              onStampDrag={dragStamp}
-              fitSignal={fitSignal}
-              onDraftChange={() => {}}
-            />
+
+          <div className="flex min-h-0 flex-1">
+            {/* боковая панель инструментов редактирования */}
+            <div className="flex w-12 shrink-0 flex-col items-center gap-0.5 border-r border-black/10 bg-white py-2">
+              <div className="mb-1 text-[9px] font-semibold tracking-wide text-[#86868B] uppercase">Правка</div>
+              {SIDE_TOOLS.map((t) => {
+                const Icon = t.icon
+                return (
+                  <button key={t.id} type="button" onClick={() => setTool(t.id)} className={sideBtn(t.id)} title={t.title}>
+                    <Icon className="h-4.5 w-4.5" style={{ width: 18, height: 18 }} />
+                  </button>
+                )
+              })}
+            </div>
+            <div className="min-h-0 min-w-0 flex-1">
+              <CadView
+                doc={doc}
+                stamps={stamps}
+                selectedIds={selectedIds}
+                selectedStamp={selectedStamp}
+                tool={tool}
+                activeLayer={activeLayer}
+                snap={snap}
+                ortho={ortho}
+                grid={grid}
+                offsetDist={parseFloat(offsetDist) || 0}
+                onSelect={setSelectedIds}
+                onSelectStamp={setSelectedStamp}
+                onAddEntity={addEntity}
+                onEdit={applyEdit}
+                onOffset={applyOffset}
+                onStampPlace={placeStamp}
+                onStampDragStart={() => record()}
+                onStampDrag={dragStamp}
+                fitSignal={fitSignal}
+              />
+            </div>
           </div>
         </div>
 
-        {/* правая колонка: штамп + объёмы/материалы */}
-        <aside className="w-72 shrink-0 overflow-y-auto border-l border-black/10 bg-white p-3">
+        {/* правая колонка: свойства + штамп + объёмы/материалы */}
+        <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-black/10 bg-white p-3 lg:block">
+          {selEntity && (
+            <div className="mb-5">
+              <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Свойства объекта</div>
+              <div className="mb-1 text-[11px] text-[#86868B]">
+                {({ line: 'Отрезок', poly: 'Полилиния', circle: 'Окружность', arc: 'Дуга', ellipse: 'Эллипс', text: 'Текст', point: 'Точка' } as Record<string, string>)[selEntity.kind]}
+              </div>
+              <label className="block">
+                <span className="mb-0.5 block text-[10px] text-[#86868B]">Слой</span>
+                <select className={inputCls} value={selEntity.layer} onChange={(e) => setEntityLayer(e.target.value)}>
+                  {doc.layers.map((l) => (
+                    <option key={l.name} value={l.name}>{l.name}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="mt-1.5">
+                <span className="mb-0.5 block text-[10px] text-[#86868B]">Цвет</span>
+                <div className="flex flex-wrap gap-1">
+                  {PALETTE.map((p) => (
+                    <button
+                      key={p.v}
+                      type="button"
+                      title={p.v === 0 ? 'По слою' : p.c}
+                      onClick={() => setEntityColor(p.v === 0 ? undefined : p.v)}
+                      className={`h-5 w-5 rounded border ${(selEntity.color ?? 0) === p.v ? 'border-[#0071E3] ring-2 ring-[#0071E3]/30' : 'border-black/15'}`}
+                      style={{ background: p.c }}
+                    />
+                  ))}
+                </div>
+              </div>
+              {selEntity.kind === 'text' && (
+                <label className="mt-1.5 block">
+                  <span className="mb-0.5 block text-[10px] text-[#86868B]">Текст</span>
+                  <input
+                    className={inputCls}
+                    value={selEntity.text}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setDoc((d) => ({ ...d, entities: d.entities.map((x) => (x.id === selEntity.id && x.kind === 'text' ? { ...x, text: v } : x)) }))
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          )}
           {selStamp && (
             <div className="mb-5">
               <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Штамп ИС</div>
