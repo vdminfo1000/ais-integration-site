@@ -27,6 +27,7 @@ $CLOUD_SIGNALS_FILE = $DATA_DIR . '/cloud_signals.json';
 $CLOUD_FILES_FILE = $DATA_DIR . '/cloud_files.json';
 $CLOUD_SCHEMES_FILE = $DATA_DIR . '/cloud_schemes.json';
 $CLOUD_PROJECTS_FILE = $DATA_DIR . '/cloud_projects.json';
+$CLOUD_FS_FILE = $DATA_DIR . '/cloud_fs.json';
 $UPLOAD_DIR = $DATA_DIR . '/cloud_uploads';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
@@ -613,6 +614,48 @@ function require_scheme_access(array $cu, string $companyId, array $companiesFil
         respond(403, ['error' => 'Модуль исполнительных схем доступен компаниям с ролью «Подрядчик»']);
     }
     return $company;
+}
+
+/* Доступ к произвольному разделу среды: член среды + раздел открыт ролями компании и правами пользователя */
+function require_area_access(array $cu, string $companyId, string $area, array $companiesFile): array {
+    require_company_access($cu, $companyId, $companiesFile);
+    $company = null;
+    foreach ($companiesFile['companies'] as $c) {
+        if ($c['id'] === $companyId) { $company = $c; break; }
+    }
+    $eff = cloud_is_support_user($cu, $companiesFile)
+        ? company_role_areas($company)
+        : array_intersect($cu['areas'] ?? [], company_role_areas($company));
+    if (!in_array($area, $eff, true)) {
+        respond(403, ['error' => 'Раздел недоступен в этой среде']);
+    }
+    return $company;
+}
+
+const FS_SECTIONS = ['files', 'documents'];
+const DOC_STATUSES = ['Черновик', 'На подписании', 'Подписан', 'Действует', 'Закрыто', 'Отменён'];
+
+function fs_public(array $it): array {
+    return [
+        'id' => $it['id'],
+        'kind' => $it['kind'],
+        'parent' => (string)($it['parent'] ?? ''),
+        'name' => $it['name'],
+        'size' => (int)($it['size'] ?? 0),
+        'mime' => (string)($it['mime'] ?? ''),
+        'doc_type' => (string)($it['doc_type'] ?? ''),
+        'status' => (string)($it['status'] ?? ''),
+        'doc_date' => (string)($it['doc_date'] ?? ''),
+        'by' => (string)($it['by'] ?? ''),
+        'ts' => (int)($it['ts'] ?? 0),
+    ];
+}
+
+function fs_find(array $s, string $id): ?array {
+    foreach ($s['items'] as $i) {
+        if (($i['id'] ?? '') === $id) return $i;
+    }
+    return null;
 }
 
 /* Проверка принадлежности схемы к среде (для get/delete по id без company_id) */
@@ -1932,6 +1975,226 @@ switch ($action) {
         header('X-Content-Type-Options: nosniff');
         header('Accept-Ranges: none');
         readfile($UPLOAD_DIR . '/' . $meta['stored']);
+        exit;
+
+    /* ---------------- файловое хранилище: Файлы и Документы ---------------- */
+
+    /* список элементов раздела (плоско; дерево строит клиент) */
+    case 'cloud_fs':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $cid = (string)($_GET['company_id'] ?? '');
+        $section = (string)($_GET['section'] ?? '');
+        if ($cid === '') respond(400, ['error' => 'Не указана компания']);
+        if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
+        require_area_access($cu, $cid, $section, $companiesFile);
+        $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
+        $out = [];
+        foreach ($fs['items'] as $it) {
+            if (($it['company_id'] ?? '') === $cid && ($it['section'] ?? '') === $section) {
+                $out[] = fs_public($it);
+            }
+        }
+        respond(200, ['items' => $out, 'doc_statuses' => DOC_STATUSES]);
+
+    /* создание папки */
+    case 'cloud_fs_mkdir':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $cid = (string)($in['company_id'] ?? '');
+        $section = (string)($in['section'] ?? '');
+        $parent = (string)($in['parent'] ?? '');
+        $name = trim((string)($in['name'] ?? ''));
+        if ($cid === '') respond(400, ['error' => 'Не указана компания']);
+        if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
+        if ($name === '' || mb_strlen($name) > 120) respond(400, ['error' => 'Некорректное имя папки']);
+        if (str_contains($name, '/') || str_contains($name, '\\')) respond(400, ['error' => 'Недопустимые символы в имени']);
+        require_area_access($cu, $cid, $section, $companiesFile);
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $name, $cu) {
+            if ($parent !== '') {
+                $p = fs_find($s, $parent);
+                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section) {
+                    return ['__err' => 'Папка не найдена'];
+                }
+            }
+            $it = [
+                'id' => bin2hex(random_bytes(8)),
+                'company_id' => $cid,
+                'section' => $section,
+                'kind' => 'folder',
+                'parent' => $parent,
+                'name' => $name,
+                'by' => $cu['name'] ?? $cu['login'],
+                'ts' => time(),
+            ];
+            $s['items'][] = $it;
+            return $it;
+        });
+        if (isset($item['__err'])) respond(404, ['error' => $item['__err']]);
+        if (!is_array($item)) respond(500, ['error' => 'Не удалось создать папку']);
+        respond(200, ['ok' => true, 'item' => fs_public($item)]);
+
+    /* загрузка файла / документа */
+    case 'cloud_fs_upload':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $cid = (string)($_POST['company_id'] ?? '');
+        $section = (string)($_POST['section'] ?? '');
+        $parent = (string)($_POST['parent'] ?? '');
+        if ($cid === '') respond(400, ['error' => 'Не указана компания']);
+        if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
+        require_area_access($cu, $cid, $section, $companiesFile);
+        if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
+            respond(400, ['error' => 'Файл не загружен']);
+        }
+        $f = $_FILES['file'];
+        if ($f['size'] > MAX_UPLOAD) respond(400, ['error' => 'Файл больше 64 МБ']);
+        $origName = basename((string)$f['name']);
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (in_array($ext, BLOCKED_EXT, true)) respond(400, ['error' => 'Тип файла не разрешён']);
+        $name = trim((string)($_POST['name'] ?? ''));
+        if ($name === '') $name = $origName;
+        if (mb_strlen($name) > 200) respond(400, ['error' => 'Слишком длинное наименование']);
+        /* метаданные документа */
+        $docType = trim(mb_substr((string)($_POST['doc_type'] ?? ''), 0, 120));
+        $status = trim(mb_substr((string)($_POST['status'] ?? ''), 0, 40));
+        $docDate = trim((string)($_POST['doc_date'] ?? ''));
+        if ($docDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $docDate)) $docDate = '';
+        $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
+        if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
+            respond(500, ['error' => 'Не удалось сохранить файл']);
+        }
+        $mime = (string)($f['type'] ?? '');
+        if (!preg_match('#^(audio|video|image)/[a-z0-9.+-]+$|^application/pdf$#i', $mime)) $mime = '';
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $name, $docType, $status, $docDate, $stored, $origName, $f, $mime, $cu) {
+            if ($parent !== '') {
+                $p = fs_find($s, $parent);
+                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section) {
+                    return ['__err' => 'Папка не найдена'];
+                }
+            }
+            $it = [
+                'id' => bin2hex(random_bytes(8)),
+                'company_id' => $cid,
+                'section' => $section,
+                'kind' => 'file',
+                'parent' => $parent,
+                'name' => $name,
+                'file_name' => $origName,
+                'size' => (int)$f['size'],
+                'mime' => $mime,
+                'stored' => $stored,
+                'doc_type' => $docType,
+                'status' => $status,
+                'doc_date' => $docDate,
+                'by' => $cu['name'] ?? $cu['login'],
+                'ts' => time(),
+            ];
+            $s['items'][] = $it;
+            return $it;
+        });
+        if (isset($item['__err'])) { @unlink($UPLOAD_DIR . '/' . $stored); respond(404, ['error' => $item['__err']]); }
+        if (!is_array($item)) { @unlink($UPLOAD_DIR . '/' . $stored); respond(500, ['error' => 'Не удалось сохранить']); }
+        respond(200, ['ok' => true, 'item' => fs_public($item)]);
+
+    /* переименование / правка метаданных документа */
+    case 'cloud_fs_update':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
+        $cur = fs_find($fs, $id);
+        if (!$cur) respond(404, ['error' => 'Элемент не найден']);
+        require_area_access($cu, $cur['company_id'], $cur['section'], $companiesFile);
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($id, $in) {
+            foreach ($s['items'] as &$it) {
+                if ($it['id'] !== $id) continue;
+                if (isset($in['name'])) {
+                    $n = trim((string)$in['name']);
+                    if ($n === '' || mb_strlen($n) > 200) return ['__err' => 'Некорректное имя'];
+                    $it['name'] = $n;
+                }
+                if ($it['kind'] === 'file') {
+                    if (isset($in['doc_type'])) $it['doc_type'] = trim(mb_substr((string)$in['doc_type'], 0, 120));
+                    if (isset($in['status'])) $it['status'] = trim(mb_substr((string)$in['status'], 0, 40));
+                    if (isset($in['doc_date'])) {
+                        $d = trim((string)$in['doc_date']);
+                        $it['doc_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '';
+                    }
+                }
+                return $it;
+            }
+            return null;
+        });
+        if (isset($item['__err'])) respond(400, ['error' => $item['__err']]);
+        if (!is_array($item)) respond(404, ['error' => 'Элемент не найден']);
+        respond(200, ['ok' => true, 'item' => fs_public($item)]);
+
+    /* удаление элемента (папка — рекурсивно со всем содержимым) */
+    case 'cloud_fs_delete':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
+        $cur = fs_find($fs, $id);
+        if (!$cur) respond(404, ['error' => 'Элемент не найден']);
+        require_area_access($cu, $cur['company_id'], $cur['section'], $companiesFile);
+        $removed = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($id) {
+            $drop = [$id => true];
+            $grown = true;
+            while ($grown) {
+                $grown = false;
+                foreach ($s['items'] as $it) {
+                    if (isset($drop[$it['parent'] ?? '']) && !isset($drop[$it['id']])) {
+                        $drop[$it['id']] = true;
+                        $grown = true;
+                    }
+                }
+            }
+            $files = [];
+            $s['items'] = array_values(array_filter($s['items'], function ($it) use ($drop, &$files) {
+                if (isset($drop[$it['id']])) {
+                    if (!empty($it['stored'])) $files[] = $it['stored'];
+                    return false;
+                }
+                return true;
+            }));
+            return $files;
+        });
+        foreach ($removed ?? [] as $stored) @unlink($UPLOAD_DIR . '/' . $stored);
+        respond(200, ['ok' => true]);
+
+    /* скачивание файла/документа */
+    case 'cloud_fs_file':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $id = (string)($_GET['id'] ?? '');
+        $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
+        $it = fs_find($fs, $id);
+        if (!$it || $it['kind'] !== 'file' || empty($it['stored']) || !is_file($UPLOAD_DIR . '/' . $it['stored'])) {
+            respond(404, ['error' => 'Файл не найден']);
+        }
+        require_company_access($cu, $it['company_id'], $companiesFile);
+        $mime = (string)($it['mime'] ?? '');
+        $inline = $mime !== '' && preg_match('#^(audio|video|image)/|^application/pdf$#', $mime);
+        header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . rawurlencode((string)($it['file_name'] ?? $it['name'])) . '"');
+        header('Content-Length: ' . filesize($UPLOAD_DIR . '/' . $it['stored']));
+        header('X-Content-Type-Options: nosniff');
+        readfile($UPLOAD_DIR . '/' . $it['stored']);
         exit;
 
     /* ---------------- сигналинг звонков ---------------- */

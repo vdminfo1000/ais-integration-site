@@ -15,6 +15,8 @@ import {
   MessageSquare,
   Minimize2,
   Minus,
+  Moon,
+  Sun,
   X,
 } from 'lucide-react'
 import {
@@ -34,6 +36,7 @@ import {
 import { Messenger } from './Messenger'
 import { ProjectsPanel } from './ProjectsPanel'
 import { SchemeList } from './SchemeList'
+import { FsPanel } from './FsPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -134,22 +137,6 @@ function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   )
 }
 
-const DEMO_FILES = [
-  { name: 'AR_Меридиан_раздел-АР_v12.ifc', size: '184 МБ', date: '22.12.2026', author: 'Петров А.' },
-  { name: 'VK_Меридиан_v8.ifc', size: '96 МБ', date: '21.12.2026', author: 'Сидорова Е.' },
-  { name: 'Сводная модель_корп3.rvt', size: '412 МБ', date: '20.12.2026', author: 'Ким Д.' },
-  { name: 'Отчёт_коллизии_дек.pdf', size: '3,2 МБ', date: '19.12.2026', author: 'Система' },
-  { name: 'График_4D_январь.nwd', size: '67 МБ', date: '18.12.2026', author: 'Петров А.' },
-]
-
-const DEMO_DOCS = [
-  { name: 'Договор подряда № 41-26', type: 'Договор', status: 'Подписан', date: '01.12.2026' },
-  { name: 'Акт скрытых работ № 118', type: 'Акт', status: 'На согласовании', date: '20.12.2026' },
-  { name: 'Исполнительная схема ВК эт.4', type: 'ИД', status: 'Подписан', date: '17.12.2026' },
-  { name: 'Регламент BIM-проектирования v3', type: 'Регламент', status: 'Действует', date: '05.11.2026' },
-  { name: 'Предписание технадзора № 12', type: 'Предписание', status: 'Закрыто', date: '14.12.2026' },
-]
-
 function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) {
   if (id === 'schemes') {
     return (
@@ -174,74 +161,15 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
     return <UserProjects companyId={companyId} />
   }
 
-  if (id === 'files') {
-    return (
-      <div>
-        <h2 className="mb-6 text-xl font-semibold tracking-tight">Файлы моделей</h2>
-        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
-                <th className="px-4 py-3 font-medium">Файл</th>
-                <th className="px-4 py-3 font-medium">Размер</th>
-                <th className="hidden px-4 py-3 font-medium sm:table-cell">Автор</th>
-                <th className="px-4 py-3 font-medium">Дата</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DEMO_FILES.map((f) => (
-                <tr key={f.name} className="border-b border-black/5 last:border-0">
-                  <td className="px-4 py-3 font-medium text-[#0071E3]">{f.name}</td>
-                  <td className="px-4 py-3 text-[#6E6E73]">{f.size}</td>
-                  <td className="hidden px-4 py-3 text-[#6E6E73] sm:table-cell">{f.author}</td>
-                  <td className="px-4 py-3 text-[#6E6E73]">{f.date}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+  if (id === 'files' || id === 'documents') {
+    if (!companyId) {
+      return (
+        <div className="rounded-2xl border border-black/10 bg-white p-6 text-sm text-[#6E6E73]">
+          Выберите среду компании
         </div>
-      </div>
-    )
-  }
-
-  if (id === 'documents') {
-    return (
-      <div>
-        <h2 className="mb-6 text-xl font-semibold tracking-tight">Документы</h2>
-        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
-                <th className="px-4 py-3 font-medium">Документ</th>
-                <th className="px-4 py-3 font-medium">Тип</th>
-                <th className="px-4 py-3 font-medium">Статус</th>
-                <th className="px-4 py-3 font-medium">Дата</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DEMO_DOCS.map((d) => (
-                <tr key={d.name} className="border-b border-black/5 last:border-0">
-                  <td className="px-4 py-3 font-medium">{d.name}</td>
-                  <td className="px-4 py-3 text-[#6E6E73]">{d.type}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                        d.status === 'Подписан' || d.status === 'Действует' || d.status === 'Закрыто'
-                          ? 'bg-green-50 text-green-700'
-                          : 'bg-amber-50 text-amber-600'
-                      }`}
-                    >
-                      {d.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-[#6E6E73]">{d.date}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    )
+      )
+    }
+    return <FsPanel companyId={companyId} section={id as 'files' | 'documents'} />
   }
 
   return <CompanyAnalytics companyId={companyId} />
@@ -633,6 +561,13 @@ export function CloudApp() {
   const [incoming, setIncoming] = useState<string | null>(null)
   const [callPhase, setCallPhase] = useState<Phase>('idle')
   const [callPortalEl, setCallPortalEl] = useState<HTMLElement | null>(null)
+  const [night, setNight] = useState(() => localStorage.getItem('cloud_night') === '1')
+  const toggleNight = () => {
+    setNight((v) => {
+      localStorage.setItem('cloud_night', v ? '0' : '1')
+      return !v
+    })
+  }
 
   useEffect(() => {
     cloudMe()
@@ -788,7 +723,7 @@ export function CloudApp() {
   )
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className={`flex h-screen overflow-hidden ${night ? 'cloud-night' : ''}`}>
       <aside className="hidden w-64 shrink-0 flex-col border-r border-black/10 bg-white md:flex">
         <div className="border-b border-black/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -797,6 +732,14 @@ export function CloudApp() {
               <div className="text-sm font-semibold">Облако</div>
               <div className="text-xs text-[#86868B]">{user.name}</div>
             </div>
+            <button
+              type="button"
+              onClick={toggleNight}
+              className="ml-auto rounded-lg p-1.5 text-[#6E6E73] transition-colors hover:bg-black/5"
+              title={night ? 'Дневной режим' : 'Ночной режим'}
+            >
+              {night ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
           </div>
           {supportCtx ? (
             <div className="mt-3">
@@ -873,6 +816,14 @@ export function CloudApp() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleNight}
+              className="rounded-lg p-1.5 text-[#6E6E73] transition-colors hover:bg-black/5"
+              title={night ? 'Дневной режим' : 'Ночной режим'}
+            >
+              {night ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             <button
               type="button"
               onClick={() => setMobileNav((v) => !v)}

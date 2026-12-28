@@ -642,3 +642,16 @@
 .admin-nav::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.35);
 }
+
+/* Ночной режим облака: инверсия всей палитры приложения.
+   Медиа и iframe инвертируются обратно — остаются в исходных цветах. */
+.cloud-night {
+  filter: invert(0.92) hue-rotate(180deg);
+  background: #1a1a1c;
+}
+.cloud-night img,
+.cloud-night video,
+.cloud-night canvas,
+.cloud-night iframe {
+  filter: invert(1.087) hue-rotate(180deg);
+}

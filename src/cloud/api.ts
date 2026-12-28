@@ -352,3 +352,84 @@ export async function cloudSignal(
 export async function cloudSignals(after: number) {
   return request<{ signals: Signal[]; now: number }>(`cloud_signals&after=${after}`)
 }
+
+/* ---------------- файловое хранилище: Файлы и Документы ---------------- */
+
+export interface FsItem {
+  id: string
+  kind: 'folder' | 'file'
+  parent: string
+  name: string
+  size: number
+  mime: string
+  doc_type: string
+  status: string
+  doc_date: string
+  by: string
+  ts: number
+}
+
+export async function cloudFsList(companyId: string, section: 'files' | 'documents') {
+  return request<{ items: FsItem[]; doc_statuses: string[] }>(
+    `cloud_fs&company_id=${encodeURIComponent(companyId)}&section=${section}`,
+  )
+}
+
+export async function cloudFsMkdir(
+  companyId: string,
+  section: 'files' | 'documents',
+  parent: string,
+  name: string,
+) {
+  return request<{ ok: boolean; item: FsItem }>('cloud_fs_mkdir', {
+    method: 'POST',
+    body: JSON.stringify({ company_id: companyId, section, parent, name }),
+  })
+}
+
+export async function cloudFsUpload(
+  companyId: string,
+  section: 'files' | 'documents',
+  parent: string,
+  file: File,
+  meta: { name?: string; doc_type?: string; status?: string; doc_date?: string } = {},
+) {
+  const fd = new FormData()
+  fd.append('company_id', companyId)
+  fd.append('section', section)
+  fd.append('parent', parent)
+  if (meta.name) fd.append('name', meta.name)
+  if (meta.doc_type) fd.append('doc_type', meta.doc_type)
+  if (meta.status) fd.append('status', meta.status)
+  if (meta.doc_date) fd.append('doc_date', meta.doc_date)
+  fd.append('file', file)
+  const res = await fetch('/api/?action=cloud_fs_upload', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: fd,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? 'Ошибка загрузки')
+  }
+  return data as { ok: boolean; item: FsItem }
+}
+
+export async function cloudFsUpdate(
+  id: string,
+  patch: { name?: string; doc_type?: string; status?: string; doc_date?: string },
+) {
+  return request<{ ok: boolean; item: FsItem }>('cloud_fs_update', {
+    method: 'POST',
+    body: JSON.stringify({ id, ...patch }),
+  })
+}
+
+export async function cloudFsDelete(id: string) {
+  await request('cloud_fs_delete', { method: 'POST', body: JSON.stringify({ id }) })
+}
+
+export function cloudFsFileUrl(id: string): string {
+  return `/api/?action=cloud_fs_file&id=${encodeURIComponent(id)}`
+}
