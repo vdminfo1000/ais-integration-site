@@ -22,6 +22,7 @@ $CLOUD_USERS_FILE = $DATA_DIR . '/cloud_users.json';
 $CLOUD_COMPANIES_FILE = $DATA_DIR . '/cloud_companies.json';
 $CLOUD_MSGS_FILE = $DATA_DIR . '/cloud_messages.json';
 $CLOUD_PRESENCE_FILE = $DATA_DIR . '/cloud_presence.json';
+$CLOUD_REQS_FILE = $DATA_DIR . '/cloud_requests.json';
 $CLOUD_SIGNALS_FILE = $DATA_DIR . '/cloud_signals.json';
 $CLOUD_FILES_FILE = $DATA_DIR . '/cloud_files.json';
 $CLOUD_SCHEMES_FILE = $DATA_DIR . '/cloud_schemes.json';
@@ -321,14 +322,88 @@ function support_busy_clear_call(string $callId): void {
     });
 }
 
-/* запись обращения (сообщение/звонок) в чат «Обращения» */
-function support_log_request(array $cu, string $cid, string $kind, string $text, bool $missed, array $companiesFile, ?array $fileMeta = null): void {
-    global $CLOUD_MSGS_FILE;
-    $companyName = '';
-    foreach ($companiesFile['companies'] as $c) {
-        if ($c['id'] === $cid) { $companyName = $c['name']; break; }
+/* ---------- обращения (тикеты) техподдержки ---------- */
+
+function support_req_by_id(array $reqsFile, string $id): ?array {
+    foreach ($reqsFile['list'] ?? [] as $r) {
+        if (($r['id'] ?? '') === $id) return $r;
     }
-    update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($cu, $cid, $companyName, $kind, $text, $missed, $fileMeta) {
+    return null;
+}
+
+/* открытое обращение пользователя или новое (вызывается внутри update_json) */
+function support_open_request(array &$reqs, array $cu, string $cid, string $companyName): array {
+    foreach (array_reverse($reqs['list']) as $r) {
+        if (($r['from'] ?? '') === $cu['id'] && ($r['status'] ?? 'new') !== 'done') return $r;
+    }
+    $r = [
+        'id' => bin2hex(random_bytes(8)),
+        'num' => (int)($reqs['next'] ?? 1),
+        'from' => $cu['id'],
+        'from_name' => $cu['name'] ?? $cu['login'],
+        'company_id' => $cid,
+        'company_name' => $companyName,
+        'assignee' => null,
+        'assignee_name' => null,
+        'status' => 'new',
+        'created' => time(),
+        'updated' => time(),
+    ];
+    $reqs['next'] = (int)($reqs['next'] ?? 1) + 1;
+    $reqs['list'][] = $r;
+    return $r;
+}
+
+/* открытый тикет заявителя; если нет исполнителя и передан $pick — назначает его */
+function support_ensure_request(array $cu, string $cid, array $companiesFile, array $cloudFile, ?string $pick = null): ?array {
+    global $CLOUD_REQS_FILE;
+    return update_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []], function (&$f) use ($cu, $cid, $companiesFile, $cloudFile, $pick) {
+        if (!isset($f['list']) || !is_array($f['list'])) $f['list'] = [];
+        $r = support_open_request($f, $cu, $cid, support_company_name($companiesFile, $cid));
+        if (empty($r['assignee']) && $pick) {
+            $r['assignee'] = $pick;
+            $r['assignee_name'] = 'Сотрудник';
+            foreach ($cloudFile['users'] as $u) {
+                if ($u['id'] === $pick) { $r['assignee_name'] = $u['name'] ?? $u['login']; break; }
+            }
+            $r['status'] = 'work';
+            $r['updated'] = time();
+            foreach ($f['list'] as &$it) {
+                if (($it['id'] ?? '') === $r['id']) { $it = $r; break; }
+            }
+            unset($it);
+        }
+        return $r;
+    });
+}
+
+function support_req_update(string $reqId, callable $mutator): ?array {
+    global $CLOUD_REQS_FILE;
+    return update_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []], function (&$f) use ($reqId, $mutator) {
+        if (!isset($f['list']) || !is_array($f['list'])) $f['list'] = [];
+        foreach ($f['list'] as &$r) {
+            if (($r['id'] ?? '') === $reqId) {
+                $mutator($r);
+                $r['updated'] = time();
+                return $r;
+            }
+        }
+        return null;
+    });
+}
+
+/* имя компании по id */
+function support_company_name(array $companiesFile, string $cid): string {
+    foreach ($companiesFile['companies'] as $c) {
+        if ($c['id'] === $cid) return $c['name'];
+    }
+    return $cid;
+}
+/* запись обращения (сообщение/звонок) в чат «Обращения» */
+function support_log_request(array $cu, string $cid, string $kind, string $text, bool $missed, array $companiesFile, ?array $fileMeta = null, string $reqId = '', ?array $assignee = null) {
+    global $CLOUD_MSGS_FILE;
+    $companyName = support_company_name($companiesFile, $cid);
+    return update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($cu, $cid, $companyName, $kind, $text, $missed, $fileMeta, $reqId, $assignee) {
         $m = [
             'seq' => $s['next']++,
             'company_id' => $cid,
@@ -336,11 +411,12 @@ function support_log_request(array $cu, string $cid, string $kind, string $text,
             'from_name' => $cu['name'] ?? $cu['login'],
             'from_company' => $companyName,
             'to' => 'support',
+            'req' => $reqId !== '' ? $reqId : null,
             'kind' => $kind,
             'text' => $text,
             'missed' => $missed,
-            'accepted_by' => null,
-            'accepted_name' => null,
+            'accepted_by' => $assignee ? $assignee['id'] : null,
+            'accepted_name' => $assignee ? $assignee['name'] : null,
             'ts' => time(),
         ];
         if ($fileMeta) {
@@ -1040,7 +1116,7 @@ switch ($action) {
         presence_set($on);
         respond(200, ['ok' => true, 'online' => $on]);
 
-    /* принять обращение: контакт заявителя добавляется сотруднику (и наоборот) */
+    /* принять обращение в работу: тикет назначается нажимшему сотруднику */
     case 'cloud_support_accept':
         if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
         $cu = current_cloud_user($cloudFile);
@@ -1051,31 +1127,140 @@ switch ($action) {
         }
         $in = body_json();
         $seq = (int)($in['seq'] ?? 0);
-        $senderId = null;
-        $upd = update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($seq, $cu, &$senderId) {
+        $msg = null;
+        $store = read_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []]);
+        foreach ($store['list'] as $m) {
+            if (($m['seq'] ?? 0) === $seq && ($m['to'] ?? '') === 'support') { $msg = $m; break; }
+        }
+        if (!$msg) respond(404, ['error' => 'Обращение не найдено']);
+
+        /* тикет обращения (для старых сообщений без req — создаём) */
+        $reqId = (string)($msg['req'] ?? '');
+        if ($reqId === '') {
+            $reqId = bin2hex(random_bytes(8));
+            update_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []], function (&$f) use ($msg, $reqId) {
+                if (!isset($f['list']) || !is_array($f['list'])) $f['list'] = [];
+                $f['list'][] = [
+                    'id' => $reqId,
+                    'num' => (int)($f['next'] ?? 1),
+                    'from' => $msg['from'],
+                    'from_name' => $msg['from_name'] ?? '',
+                    'company_id' => $msg['company_id'] ?? '',
+                    'company_name' => $msg['from_company'] ?? '',
+                    'assignee' => null,
+                    'assignee_name' => null,
+                    'status' => 'new',
+                    'created' => time(),
+                    'updated' => time(),
+                ];
+                $f['next'] = (int)($f['next'] ?? 1) + 1;
+                return null;
+            });
+        }
+        support_req_update($reqId, function (&$r) use ($cu) {
+            $r['assignee'] = $cu['id'];
+            $r['assignee_name'] = $cu['name'] ?? $cu['login'];
+            $r['status'] = 'work';
+        });
+        /* все сообщения тикета — помечаем принятыми этим сотрудником */
+        update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($reqId, $seq, $cu) {
             foreach ($s['list'] as &$m) {
-                if (($m['seq'] ?? 0) !== $seq || ($m['to'] ?? '') !== 'support') continue;
+                if (($m['to'] ?? '') !== 'support') continue;
+                if (($m['req'] ?? '') !== $reqId && ($m['seq'] ?? 0) !== $seq) continue;
+                $m['req'] = $reqId;
                 $m['accepted_by'] = $cu['id'];
                 $m['accepted_name'] = $cu['name'] ?? $cu['login'];
                 $m['accepted_ts'] = time();
-                $senderId = $m['from'];
-                return $m;
             }
             return null;
         });
-        if ($upd === false || !$senderId) respond(404, ['error' => 'Обращение не найдено']);
-        /* контакты в обе стороны: сотрудник ↔ заявитель */
-        update_json($CLOUD_USERS_FILE, ['users' => []], function (&$f) use ($cu, $senderId) {
-            foreach ($f['users'] as &$u) {
-                if ($u['id'] === $cu['id'] || $u['id'] === $senderId) {
-                    if (!isset($u['contacts']) || !is_array($u['contacts'])) $u['contacts'] = [];
-                    $other = $u['id'] === $cu['id'] ? $senderId : $cu['id'];
-                    if (!in_array($other, $u['contacts'], true)) $u['contacts'][] = $other;
+        respond(200, ['ok' => true, 'contact' => 'req:' . $reqId]);
+
+    /* статус обращения: work|done — только назначенный сотрудник */
+    case 'cloud_request_status':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступно только сотрудникам техподдержки']);
+        }
+        $in = body_json();
+        $reqId = (string)($in['req'] ?? '');
+        $status = (string)($in['status'] ?? '');
+        if (!in_array($status, ['work', 'done'], true)) respond(400, ['error' => 'Неизвестный статус']);
+        $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+        $req = support_req_by_id($reqsFile, $reqId);
+        if (!$req) respond(404, ['error' => 'Обращение не найдено']);
+        if (($req['assignee'] ?? '') !== $cu['id']) {
+            respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
+        }
+        $req = support_req_update($reqId, function (&$r) use ($status) {
+            $r['status'] = $status;
+        });
+        respond(200, ['ok' => true, 'request' => $req]);
+
+    /* передать обращение другому сотруднику техподдержки */
+    case 'cloud_request_transfer':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступно только сотрудникам техподдержки']);
+        }
+        $in = body_json();
+        $reqId = (string)($in['req'] ?? '');
+        $targetId = (string)($in['uid'] ?? '');
+        $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+        $req = support_req_by_id($reqsFile, $reqId);
+        if (!$req) respond(404, ['error' => 'Обращение не найдено']);
+        if (($req['assignee'] ?? '') !== $cu['id']) {
+            respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
+        }
+        $target = null;
+        foreach ($cloudFile['users'] as $u) {
+            if ($u['id'] === $targetId) { $target = $u; break; }
+        }
+        if (!$target || !cloud_is_support_user($target, $companiesFile)) {
+            respond(400, ['error' => 'Сотрудник техподдержки не найден']);
+        }
+        $tname = $target['name'] ?? $target['login'];
+        support_req_update($reqId, function (&$r) use ($targetId, $tname) {
+            $r['assignee'] = $targetId;
+            $r['assignee_name'] = $tname;
+            $r['status'] = 'work';
+        });
+        update_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($reqId, $targetId, $tname) {
+            foreach ($s['list'] as &$m) {
+                if (($m['to'] ?? '') === 'support' && ($m['req'] ?? '') === $reqId) {
+                    $m['accepted_by'] = $targetId;
+                    $m['accepted_name'] = $tname;
                 }
             }
             return null;
         });
-        respond(200, ['ok' => true, 'contact' => $senderId]);
+        respond(200, ['ok' => true]);
+
+    /* список сотрудников техподдержки — для передачи обращения */
+    case 'cloud_support_staff':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступно только сотрудникам техподдержки']);
+        }
+        $staff = [];
+        foreach ($cloudFile['users'] as $u) {
+            if ($u['id'] === $cu['id']) continue;
+            if (!cloud_is_support_user($u, $companiesFile)) continue;
+            $staff[] = [
+                'id' => $u['id'],
+                'name' => $u['name'] ?? $u['login'],
+                'position' => $u['position'] ?? '',
+            ];
+        }
+        respond(200, ['staff' => $staff]);
 
     /* удалить принятый контакт из своего списка */
     case 'cloud_remove_contact':
@@ -1140,7 +1325,25 @@ switch ($action) {
                     'companies' => array_map(fn($x) => $nameById[$x] ?? $x, $shared),
                 ];
             }
-            /* личные контакты — принятые обращения техподдержки */
+            /* обращения в работе — контакты вида «Обращение #N · компания · заявитель» */
+            if (cloud_is_support_user($cu, $companiesFile)) {
+                $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+                $reqs = $reqsFile['list'] ?? [];
+                usort($reqs, fn($a, $b) => ($b['updated'] ?? 0) <=> ($a['updated'] ?? 0));
+                foreach ($reqs as $r) {
+                    if (($r['status'] ?? 'new') === 'done') continue;
+                    if (($r['assignee'] ?? '') !== $cu['id']) continue;
+                    $members[] = [
+                        'id' => 'req:' . $r['id'],
+                        'login' => 'req',
+                        'name' => 'Обращение #' . $r['num'],
+                        'position' => trim(($r['company_name'] ?? '') . ' · ' . ($r['from_name'] ?? ''), ' ·'),
+                        'companies' => ['Обращение'],
+                        'status' => $r['status'] ?? 'new',
+                    ];
+                }
+            }
+            /* личные контакты (оставлено для совместимости) */
             foreach ($cloudFile['users'] as $u) {
                 if ($u['id'] === $cu['id'] || isset($seen[$u['id']])) continue;
                 if (!in_array($u['id'], $cu['contacts'] ?? [], true)) continue;
@@ -1166,16 +1369,53 @@ switch ($action) {
         $store = read_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []]);
         $out = [];
         if ($to === 'support') {
-            /* чат «Обращения»: техподдержка видит всё, автор — свои обращения */
+            /* «Обращения»: техподдержка видит всё, заявитель — ленту своих обращений */
             $sup = cloud_is_support_user($cu, $companiesFile);
+            $myReqs = [];
+            if (!$sup) {
+                $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+                foreach ($reqsFile['list'] ?? [] as $r) {
+                    if (($r['from'] ?? '') === $cu['id']) $myReqs[$r['id']] = true;
+                }
+            }
             foreach ($store['list'] as $m) {
                 if (($m['to'] ?? '') !== 'support') continue;
-                if (!$sup && $m['from'] !== $cu['id']) continue;
+                if (!$sup) {
+                    $mr = $m['req'] ?? null;
+                    $ok = $mr ? isset($myReqs[$mr]) : $m['from'] === $cu['id'];
+                    if (!$ok) continue;
+                }
                 $out[] = $m;
             }
             if (count($out) > 300) $out = array_slice($out, -300);
             /* полный список — клиент заменяет историю целиком (статусы обновляются) */
             respond(200, ['messages' => array_values($out), 'now' => $store['next'], 'full' => true]);
+        }
+        if (str_starts_with($to, 'req:')) {
+            /* диалог сотрудника по конкретному обращению */
+            if (!cloud_is_support_user($cu, $companiesFile)) respond(403, ['error' => 'Нет доступа']);
+            $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+            $req = support_req_by_id($reqsFile, substr($to, 4));
+            if (!$req) respond(404, ['error' => 'Обращение не найдено']);
+            if (($req['assignee'] ?? '') !== $cu['id']) {
+                respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
+            }
+            foreach ($store['list'] as $m) {
+                if (($m['to'] ?? '') === 'support' && ($m['req'] ?? '') === $req['id']) $out[] = $m;
+            }
+            respond(200, [
+                'messages' => array_values($out),
+                'now' => $store['next'],
+                'full' => true,
+                'request' => [
+                    'id' => $req['id'],
+                    'num' => $req['num'],
+                    'status' => $req['status'],
+                    'from_name' => $req['from_name'],
+                    'company_name' => $req['company_name'],
+                    'assignee' => $req['assignee'],
+                ],
+            ]);
         }
         if ($to !== '') {
             /* личная переписка с контактом */
@@ -1215,10 +1455,21 @@ switch ($action) {
             $to = trim((string)($in['to'] ?? ''));
         }
         $toSupport = ($to === 'support');
+        $toReq = str_starts_with($to, 'req:');
+        $req = null;
         if ($toSupport) {
             /* обращение в техподдержку — доступно всем, кроме самой техподдержки */
             if (cloud_is_support_user($cu, $companiesFile)) {
                 respond(400, ['error' => 'Сотрудник техподдержки не может писать в «Обращения»']);
+            }
+        } elseif ($toReq) {
+            /* ответ сотрудника по обращению — только назначенному */
+            if (!cloud_is_support_user($cu, $companiesFile)) respond(403, ['error' => 'Нет доступа']);
+            $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+            $req = support_req_by_id($reqsFile, substr($to, 4));
+            if (!$req) respond(404, ['error' => 'Обращение не найдено']);
+            if (($req['assignee'] ?? '') !== $cu['id']) {
+                respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
             }
         } elseif ($to !== '') {
             require_dm_peer($cu, $to, $cloudFile);
@@ -1259,10 +1510,27 @@ switch ($action) {
 
         if ($text === '' && !$fileMeta) respond(400, ['error' => 'Пустое сообщение']);
 
-        /* обращение в техподдержку → отдельная запись с флагом «пропущено» */
+        /* ответ сотрудника по обращению — в тот же тикет */
+        if ($toReq) {
+            $msg = support_log_request(
+                $cu, (string)$req['company_id'], 'msg', $text, false, $companiesFile, $fileMeta,
+                (string)$req['id'], ['id' => $cu['id'], 'name' => $cu['name'] ?? $cu['login']]
+            );
+            if ($msg === false) respond(500, ['error' => 'Не удалось отправить']);
+            respond(200, ['ok' => true, 'message' => $msg]);
+        }
+
+        /* обращение в техподдержку: открытый тикет заявителя или новый,
+           автоназначение онлайн-сотруднику по round-robin */
         if ($toSupport) {
-            $missed = empty(support_online_uids());
-            $msg = support_log_request($cu, $cid, 'msg', $text, $missed, $companiesFile, $fileMeta);
+            $req = support_ensure_request($cu, $cid, $companiesFile, $cloudFile, support_pick_uid(support_online_uids()));
+            if (!$req) respond(500, ['error' => 'Не удалось создать обращение']);
+            $missed = empty($req['assignee']);
+            $assignee = $missed ? null : ['id' => $req['assignee'], 'name' => $req['assignee_name']];
+            $msg = support_log_request(
+                $cu, $cid, 'msg', $text, $missed, $companiesFile, $fileMeta,
+                (string)$req['id'], $assignee
+            );
             if ($msg === false) respond(500, ['error' => 'Не удалось отправить']);
             respond(200, ['ok' => true, 'message' => $msg]);
         }
@@ -1301,7 +1569,19 @@ switch ($action) {
         if (!$meta || !is_file($UPLOAD_DIR . '/' . $meta['stored'])) {
             respond(404, ['error' => 'Файл не найден']);
         }
-        if (!empty($meta['to'])) {
+        $mt = (string)($meta['to'] ?? '');
+        if (str_starts_with($mt, 'req:')) {
+            /* файл из обращения — заявителю или назначенному сотруднику */
+            $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+            $r = support_req_by_id($reqsFile, substr($mt, 4));
+            $ok = $cu['id'] === $meta['from']
+                || ($r && ($r['from'] === $cu['id'] || ($r['assignee'] ?? '') === $cu['id']));
+            if (!$ok) respond(403, ['error' => 'Нет доступа к файлу']);
+        } elseif ($mt === 'support') {
+            if ($cu['id'] !== $meta['from'] && !cloud_is_support_user($cu, $companiesFile)) {
+                respond(403, ['error' => 'Нет доступа к файлу']);
+            }
+        } elseif ($mt !== '') {
             if ($cu['id'] !== $meta['from'] && $cu['id'] !== $meta['to']) {
                 respond(403, ['error' => 'Нет доступа к файлу']);
             }
@@ -1334,14 +1614,43 @@ switch ($action) {
         }
         $callId = (string)($payload['call_id'] ?? '');
 
-        /* звонок в техподдержку → свободный сотрудник по round-robin */
+        /* звонок сотрудника по обращению — заявителю тикета */
+        if (is_string($to) && str_starts_with($to, 'req:')) {
+            if (!cloud_is_support_user($cu, $companiesFile)) respond(403, ['error' => 'Нет доступа']);
+            if ($kind !== 'call-start') respond(400, ['error' => 'Недопустимый сигнал для обращения']);
+            $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+            $rq = support_req_by_id($reqsFile, substr($to, 4));
+            if (!$rq) respond(404, ['error' => 'Обращение не найдено']);
+            if (($rq['assignee'] ?? '') !== $cu['id']) {
+                respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
+            }
+            $to = $rq['from'];
+        }
+
+        /* звонок в техподдержку → исполнитель обращения, либо свободный по round-robin */
         if ($to === 'support') {
             if ($kind !== 'call-start') respond(400, ['error' => 'Недопустимый сигнал для техподдержки']);
-            $target = support_pick_uid(support_online_uids(true));
+            $req = support_ensure_request($cu, $cid, $companiesFile, $cloudFile);
+            if (!$req) respond(500, ['error' => 'Не удалось создать обращение']);
+            $free = support_online_uids(true);
+            $target = (!empty($req['assignee']) && in_array($req['assignee'], $free, true))
+                ? $req['assignee']
+                : support_pick_uid($free);
+            $tname = null;
+            if ($target) {
+                foreach ($cloudFile['users'] as $u) {
+                    if ($u['id'] === $target) { $tname = $u['name'] ?? $u['login']; break; }
+                }
+            }
+            /* обращение без исполнителя → назначаем того, кому ушёл звонок */
+            if ($target && empty($req['assignee'])) {
+                $req = support_ensure_request($cu, $cid, $companiesFile, $cloudFile, $target);
+            }
             support_log_request(
                 $cu, $cid, 'call',
                 ($payload['mode'] ?? '') === 'video' ? 'Видеозвонок в техподдержку' : 'Аудиозвонок в техподдержку',
-                $target === null, $companiesFile
+                $target === null, $companiesFile, null,
+                (string)$req['id'], $target ? ['id' => $target, 'name' => $tname] : null
             );
             if ($target) {
                 support_busy_set($target, $callId, true);

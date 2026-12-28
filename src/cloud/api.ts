@@ -105,6 +105,17 @@ export interface CloudMember {
   name: string
   position?: string
   companies?: string[]
+  /* для контактов-обращений: статус тикета */
+  status?: string
+}
+
+export interface SupportRequest {
+  id: string
+  num: number
+  status: string
+  from_name: string
+  company_name: string
+  assignee: string | null
 }
 
 export interface ChatMessage {
@@ -142,7 +153,7 @@ export async function cloudMembers(companyId = '') {
 }
 
 export async function cloudMessages(companyId: string, after: number, to = '') {
-  return request<{ messages: ChatMessage[]; now: number; full?: boolean }>(
+  return request<{ messages: ChatMessage[]; now: number; full?: boolean; request?: SupportRequest }>(
     `cloud_msgs&company_id=${encodeURIComponent(companyId)}&after=${after}` +
       (to ? `&to=${encodeURIComponent(to)}` : ''),
   )
@@ -161,6 +172,26 @@ export async function cloudSupportAccept(seq: number) {
   return request<{ ok: boolean; contact: string }>('cloud_support_accept', {
     method: 'POST',
     body: JSON.stringify({ seq }),
+  })
+}
+
+export async function cloudSupportStaff() {
+  return request<{ staff: { id: string; name: string; position?: string }[] }>(
+    'cloud_support_staff',
+  )
+}
+
+export async function cloudRequestStatus(req: string, status: 'work' | 'done') {
+  return request<{ ok: boolean; request: SupportRequest }>('cloud_request_status', {
+    method: 'POST',
+    body: JSON.stringify({ req, status }),
+  })
+}
+
+export async function cloudRequestTransfer(req: string, uid: string) {
+  await request('cloud_request_transfer', {
+    method: 'POST',
+    body: JSON.stringify({ req, uid }),
   })
 }
 

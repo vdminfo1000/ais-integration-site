@@ -4,13 +4,17 @@ import {
   cloudMembers,
   cloudMessages,
   cloudRemoveContact,
+  cloudRequestStatus,
+  cloudRequestTransfer,
   cloudSendFile,
   cloudSendText,
   cloudSupportAccept,
+  cloudSupportStaff,
   type ChatMessage,
   type CloudCompany,
   type CloudMember,
   type CloudUser,
+  type SupportRequest,
 } from './api'
 
 /* псевдо-чат «Обращения» — все заявки в техподдержку (только у сотрудников ТП) */
@@ -61,6 +65,9 @@ export function Messenger({
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [contacts, setContacts] = useState<CloudMember[]>([])
   const [peer, setPeer] = useState<CloudMember | null>(null)
+  const [request, setRequest] = useState<SupportRequest | null>(null)
+  const [staff, setStaff] = useState<{ id: string; name: string; position?: string }[]>([])
+  const [transferOpen, setTransferOpen] = useState(false)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
@@ -71,6 +78,7 @@ export function Messenger({
   const peerId = peer?.id ?? ''
   const apiTo = peerApiId(peer)
   const isRequests = apiTo === 'support'
+  const isTicket = peer?.id.startsWith('req:') ?? false
 
   const scrollDown = useCallback(() => {
     requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }))
@@ -97,6 +105,8 @@ export function Messenger({
     let timer: ReturnType<typeof setTimeout> | undefined
     afterRef.current = 0
     setMessages([])
+    setRequest(null)
+    setTransferOpen(false)
 
     const pump = async () => {
       if (stop) return
@@ -104,8 +114,9 @@ export function Messenger({
         const r = await cloudMessages(companyId, afterRef.current, apiTo)
         if (stop) return
         if (r.full) {
-          /* «Обращения»: сервер отдаёт всю ленту — статусы меняются задним числом */
+          /* «Обращения»/тикет: сервер отдаёт всю ленту — статусы меняются задним числом */
           setMessages(r.messages)
+          if (r.request) setRequest(r.request)
           scrollDown()
         } else if (r.messages.length > 0) {
           setMessages((prev) => {
@@ -160,14 +171,59 @@ export function Messenger({
 
   const acceptRequest = async (seq: number) => {
     try {
-      await cloudSupportAccept(seq)
+      const r = await cloudSupportAccept(seq)
       loadContacts()
-      /* лента обновится следующим тиком поллинга */
-      const r = await cloudMessages(companyId, 0, 'support')
-      setMessages(r.messages)
+      /* открываем тикет — он появится в контактах после обновления */
+      cloudMembers()
+        .then((m) => {
+          setContacts(m.members.filter((x) => x.id !== m.me))
+          const t = m.members.find((x) => x.id === r.contact)
+          if (t) setPeer(t)
+        })
+        .catch(() => {})
+      const mm = await cloudMessages(companyId, 0, 'support')
+      setMessages(mm.messages)
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Не удалось принять обращение')
     }
+  }
+
+  const reqId = peer?.id.startsWith('req:') ? peer.id.slice(4) : ''
+
+  const setStatus = async (status: 'work' | 'done') => {
+    if (!reqId) return
+    try {
+      const r = await cloudRequestStatus(reqId, status)
+      setRequest(r.request)
+      if (status === 'done') {
+        loadContacts()
+        setPeer(null)
+      }
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Не удалось сменить статус')
+    }
+  }
+
+  const transfer = async (uid: string) => {
+    if (!reqId) return
+    try {
+      await cloudRequestTransfer(reqId, uid)
+      setTransferOpen(false)
+      loadContacts()
+      setPeer(null)
+      setNotice('Обращение передано')
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Не удалось передать обращение')
+    }
+  }
+
+  const openTransfer = () => {
+    if (!transferOpen && staff.length === 0) {
+      cloudSupportStaff()
+        .then((r) => setStaff(r.staff))
+        .catch(() => {})
+    }
+    setTransferOpen((v) => !v)
   }
 
   const removeContact = async (uid: string) => {
@@ -245,7 +301,8 @@ export function Messenger({
             </button>
           )}
           {contacts.map((c) => {
-            const isRequestContact = c.companies?.includes('Обращение')
+            const isTicket = c.id.startsWith('req:')
+            const isRequestContact = !isTicket && c.companies?.includes('Обращение')
             return (
               <div key={c.id} className="group relative">
                 <button
@@ -258,6 +315,11 @@ export function Messenger({
                       <Headset className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" />
                     )}
                     <span className="truncate">{c.name}</span>
+                    {isTicket && c.status === 'work' && (
+                      <span className="shrink-0 rounded-full bg-[#0071E3]/10 px-1.5 text-[9px] font-semibold text-[#0071E3]">
+                        в работе
+                      </span>
+                    )}
                   </div>
                   <div className="truncate text-[10px] text-[#86868B]">
                     {c.position || c.companies?.join(', ') || c.login}
@@ -322,6 +384,71 @@ export function Messenger({
             )}
           </div>
         </div>
+
+        {/* панель статусов обращения — у назначенного сотрудника */}
+        {isTicket && user.support && (
+          <div className="relative flex items-center gap-1.5 border-b border-black/10 bg-[#FAFAFC] px-3 py-1.5">
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                request?.status === 'done'
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-[#0071E3]/10 text-[#0071E3]'
+              }`}
+            >
+              {request?.status === 'done' ? 'Выполнено' : 'В работе'}
+            </span>
+            <div className="flex-1" />
+            <button
+              type="button"
+              onClick={() => void setStatus('work')}
+              disabled={request?.status === 'work'}
+              className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#6E6E73] transition-colors hover:bg-black/5 disabled:text-[#0071E3]"
+            >
+              В работе
+            </button>
+            <button
+              type="button"
+              onClick={() => void setStatus('done')}
+              className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#6E6E73] transition-colors hover:bg-green-50 hover:text-green-700"
+            >
+              Выполнено
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={openTransfer}
+                className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#6E6E73] transition-colors hover:bg-black/5"
+              >
+                Передать ▾
+              </button>
+              {transferOpen && (
+                <div className="absolute top-full right-0 z-20 mt-1 w-56 overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl">
+                  <div className="border-b border-black/5 px-3 py-1.5 text-[10px] font-semibold text-[#86868B] uppercase">
+                    Передать сотруднику
+                  </div>
+                  {staff.length === 0 && (
+                    <div className="px-3 py-2 text-[11px] text-[#86868B]">
+                      Нет других сотрудников ТП
+                    </div>
+                  )}
+                  {staff.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => void transfer(s.id)}
+                      className="flex w-full flex-col px-3 py-2 text-left hover:bg-black/5"
+                    >
+                      <span className="text-[12px] font-medium">{s.name}</span>
+                      {s.position && (
+                        <span className="text-[10px] text-[#86868B]">{s.position}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* сообщения */}
         <div className="flex-1 space-y-3 overflow-y-auto bg-[#F5F5F7] px-4 py-4">
