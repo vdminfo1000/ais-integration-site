@@ -420,7 +420,7 @@ function support_log_request(array $cu, string $cid, string $kind, string $text,
             'ts' => time(),
         ];
         if ($fileMeta) {
-            $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size']];
+            $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size'], 'mime' => $fileMeta['mime'] ?? ''];
         }
         $s['list'][] = $m;
         if (count($s['list']) > 3000) $s['list'] = array_slice($s['list'], -3000);
@@ -1516,6 +1516,9 @@ switch ($action) {
                 respond(500, ['error' => 'Не удалось сохранить файл']);
             }
             $fid = bin2hex(random_bytes(8));
+            /* mime от клиента — только для безопасного inline-показа медиа */
+            $mime = (string)($f['type'] ?? '');
+            if (!preg_match('#^(audio|video|image)/[a-z0-9.+-]+$#i', $mime)) $mime = '';
             $fileMeta = [
                 'id' => $fid,
                 'company_id' => $cid,
@@ -1523,6 +1526,7 @@ switch ($action) {
                 'from' => $cu['id'],
                 'name' => $origName,
                 'size' => (int)$f['size'],
+                'mime' => $mime,
                 'stored' => $stored,
                 'ts' => time(),
             ];
@@ -1570,7 +1574,7 @@ switch ($action) {
             ];
             if ($to !== '') $m['to'] = $to;
             if ($fileMeta) {
-                $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size']];
+                $m['file'] = ['id' => $fileMeta['id'], 'name' => $fileMeta['name'], 'size' => $fileMeta['size'], 'mime' => $fileMeta['mime'] ?? ''];
             }
             $s['list'][] = $m;
             if (count($s['list']) > 3000) $s['list'] = array_slice($s['list'], -3000);
@@ -1611,10 +1615,13 @@ switch ($action) {
         } else {
             require_company_access($cu, $meta['company_id'], $companiesFile);
         }
-        header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="' . rawurlencode($meta['name']) . '"');
+        $mime = (string)($meta['mime'] ?? '');
+        $inline = $mime !== '' && preg_match('#^(audio|video|image)/#', $mime);
+        header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . rawurlencode($meta['name']) . '"');
         header('Content-Length: ' . filesize($UPLOAD_DIR . '/' . $meta['stored']));
         header('X-Content-Type-Options: nosniff');
+        header('Accept-Ranges: none');
         readfile($UPLOAD_DIR . '/' . $meta['stored']);
         exit;
 

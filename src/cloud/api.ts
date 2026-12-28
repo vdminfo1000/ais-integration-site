@@ -128,7 +128,7 @@ export interface ChatMessage {
   kind?: string
   text: string
   ts: number
-  file?: { id: string; name: string; size: number }
+  file?: { id: string; name: string; size: number; mime?: string }
   /* обращение в техподдержку */
   missed?: boolean
   accepted_by?: string | null

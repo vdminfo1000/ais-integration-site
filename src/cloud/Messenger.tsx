@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Headset, Mic, Paperclip, Phone, Send, Users, Video, X } from 'lucide-react'
+import { Headset, Mic, MonitorUp, Paperclip, Phone, Send, Square, Users, Video, X } from 'lucide-react'
 import {
   cloudMembers,
   cloudMessages,
@@ -45,6 +45,22 @@ function fmtSize(bytes: number) {
   return `${(bytes / 1048576).toFixed(1)} МБ`
 }
 
+function fmtDur(s: number) {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+function pickRecMime(candidates: string[]): string {
+  if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return ''
+  return candidates.find((c) => MediaRecorder.isTypeSupported(c)) ?? ''
+}
+
+interface ActiveRec {
+  kind: 'voice' | 'screen'
+  recorder: MediaRecorder
+  stream: MediaStream
+  cleanup: () => void
+}
+
 export function Messenger({
   user,
   company,
@@ -72,11 +88,18 @@ export function Messenger({
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [rec, setRec] = useState<ActiveRec | null>(null)
+  const [recSecs, setRecSecs] = useState(0)
+  const [draftFile, setDraftFile] = useState<File | null>(null)
+  const [draftUrl, setDraftUrl] = useState('')
   const afterRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const recRef = useRef<ActiveRec | null>(null)
+  const recDiscard = useRef(false)
+  const recTimerRef = useRef<number | undefined>(undefined)
   const companyId = company?.id ?? ''
-  const peerId = peer?.id ?? ''
   const apiTo = peerApiId(peer)
   const isRequests = apiTo === 'support'
   const isTicket = peer?.id.startsWith('req:') ?? false
@@ -169,6 +192,134 @@ export function Messenger({
       if (fileRef.current) fileRef.current.value = ''
     }
   }
+
+  const clearDraft = () => {
+    if (draftUrl) URL.revokeObjectURL(draftUrl)
+    setDraftFile(null)
+    setDraftUrl('')
+  }
+
+  /* запись голосового сообщения / демонстрации экрана через MediaRecorder */
+  const beginRec = (kind: ActiveRec['kind'], stream: MediaStream, cleanup: () => void = () => {}) => {
+    const mime = pickRecMime(
+      kind === 'screen'
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+        : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'],
+    )
+    let recorder: MediaRecorder
+    try {
+      recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined)
+    } catch {
+      setNotice('Запись не поддерживается браузером')
+      stream.getTracks().forEach((t) => t.stop())
+      cleanup()
+      return
+    }
+    const chunks: Blob[] = []
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data)
+    }
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop())
+      cleanup()
+      recRef.current = null
+      setRec(null)
+      setRecSecs(0)
+      if (recDiscard.current || chunks.length === 0) return
+      const type = recorder.mimeType || (kind === 'screen' ? 'video/webm' : 'audio/webm')
+      const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'mp4' : 'webm'
+      const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, '-')
+      clearDraft()
+      const f = new File(chunks, `${kind === 'screen' ? 'screen' : 'voice'}-${stamp}.${ext}`, { type })
+      setDraftFile(f)
+      setDraftUrl(URL.createObjectURL(f))
+    }
+    recDiscard.current = false
+    recorder.start(250)
+    const ar: ActiveRec = { kind, recorder, stream, cleanup }
+    recRef.current = ar
+    setRec(ar)
+    setRecSecs(0)
+    recTimerRef.current = window.setInterval(() => setRecSecs((s) => s + 1), 1000)
+  }
+
+  const stopRec = (keep: boolean) => {
+    recDiscard.current = !keep
+    if (recTimerRef.current !== undefined) {
+      clearInterval(recTimerRef.current)
+      recTimerRef.current = undefined
+    }
+    const r = recRef.current
+    if (r && r.recorder.state !== 'inactive') r.recorder.stop()
+  }
+
+  const startVoiceRec = async () => {
+    setAttachOpen(false)
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setNotice('Запись аудио недоступна в этом браузере')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      beginRec('voice', stream)
+    } catch {
+      setNotice('Нет доступа к микрофону')
+    }
+  }
+
+  const startScreenRec = async () => {
+    setAttachOpen(false)
+    if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
+      setNotice('Запись экрана недоступна в этом браузере')
+      return
+    }
+    let display: MediaStream
+    try {
+      display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+    } catch {
+      return /* пользователь отменил выбор экрана */
+    }
+    /* голосовое сопровождение — микшируем микрофон со звуком вкладки/системы */
+    let stream = display
+    let cleanup = () => {}
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const ctx = new AudioContext()
+      const dest = ctx.createMediaStreamDestination()
+      ctx.createMediaStreamSource(mic).connect(dest)
+      if (display.getAudioTracks().length > 0) {
+        ctx.createMediaStreamSource(new MediaStream(display.getAudioTracks())).connect(dest)
+      }
+      stream = new MediaStream([...display.getVideoTracks(), ...dest.stream.getAudioTracks()])
+      cleanup = () => {
+        mic.getTracks().forEach((t) => t.stop())
+        void ctx.close()
+      }
+    } catch {
+      /* без голоса — пишем только экран */
+    }
+    beginRec('screen', stream, cleanup)
+    /* «Завершить показ» в интерфейсе браузера — останавливаем и сохраняем запись */
+    const vt = display.getVideoTracks()[0]
+    if (vt) vt.onended = () => stopRec(true)
+  }
+
+  /* остановка записи при размонтировании */
+  useEffect(
+    () => () => {
+      if (recTimerRef.current !== undefined) clearInterval(recTimerRef.current)
+      const r = recRef.current
+      if (r && r.recorder.state !== 'inactive') {
+        recDiscard.current = true
+        try {
+          r.recorder.stop()
+        } catch {
+          /* уже остановлен */
+        }
+      }
+    },
+    [],
+  )
 
   const acceptRequest = async (seq: number) => {
     try {
@@ -514,7 +665,23 @@ export function Messenger({
                       Звонок
                     </div>
                   )}
-                  {m.file && (
+                  {m.file && m.file.mime?.startsWith('audio/') && (
+                    <audio
+                      controls
+                      preload="metadata"
+                      src={`/api/?action=cloud_file&id=${m.file.id}`}
+                      className="mb-1 w-60 max-w-full"
+                    />
+                  )}
+                  {m.file && m.file.mime?.startsWith('video/') && (
+                    <video
+                      controls
+                      preload="metadata"
+                      src={`/api/?action=cloud_file&id=${m.file.id}`}
+                      className="mb-1 max-h-64 w-72 max-w-full rounded-xl bg-black"
+                    />
+                  )}
+                  {m.file && !m.file.mime?.startsWith('audio/') && !m.file.mime?.startsWith('video/') && (
                     <a
                       href={`/api/?action=cloud_file&id=${m.file.id}`}
                       className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-2 ${
@@ -621,6 +788,71 @@ export function Messenger({
               </button>
             </div>
           )}
+          {rec && (
+            <div className="mb-2 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2">
+              <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-red-700">
+                {rec.kind === 'voice' ? 'Запись голосового сообщения' : 'Запись экрана'} ·{' '}
+                {fmtDur(recSecs)}
+              </span>
+              <button
+                type="button"
+                onClick={() => stopRec(true)}
+                className="flex items-center gap-1 rounded-lg bg-red-500 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-red-600"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Стоп
+              </button>
+              <button
+                type="button"
+                onClick={() => stopRec(false)}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-red-400 transition-colors hover:bg-red-100"
+                title="Отменить запись"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+          {draftFile && !rec && (
+            <div className="mb-2 rounded-xl border border-[#0071E3]/25 bg-[#0071E3]/5 px-3 py-2">
+              <div className="flex items-center gap-2">
+                {draftFile.type.startsWith('video/') ? (
+                  <MonitorUp className="h-4 w-4 shrink-0 text-[#0071E3]" />
+                ) : (
+                  <Mic className="h-4 w-4 shrink-0 text-[#0071E3]" />
+                )}
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#1D1D1F]">
+                  {draftFile.type.startsWith('video/') ? 'Запись экрана' : 'Голосовое сообщение'} ·{' '}
+                  {fmtSize(draftFile.size)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const f = draftFile
+                    clearDraft()
+                    void sendFile(f)
+                  }}
+                  className="gloss-btn-primary rounded-lg px-3 py-1 text-[11px] font-medium"
+                >
+                  Отправить
+                </button>
+                <button
+                  type="button"
+                  onClick={clearDraft}
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#86868B] transition-colors hover:bg-black/5"
+                  title="Удалить запись"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              {draftUrl &&
+                (draftFile.type.startsWith('video/') ? (
+                  <video controls src={draftUrl} className="mt-2 max-h-44 w-full rounded-lg bg-black" />
+                ) : (
+                  <audio controls src={draftUrl} className="mt-2 w-full" />
+                ))}
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <input
               ref={fileRef}
@@ -631,14 +863,51 @@ export function Messenger({
                 if (f) void sendFile(f)
               }}
             />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#6E6E73] transition-colors hover:bg-black/5"
-              title="Прикрепить файл"
-            >
-              <Paperclip className="h-5 w-5" />
-            </button>
+            <div className="relative">
+              {attachOpen && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setAttachOpen(false)} />
+                  <div className="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachOpen(false)
+                        fileRef.current?.click()
+                      }}
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-medium text-[#1D1D1F] hover:bg-black/5"
+                    >
+                      <Paperclip className="h-4 w-4 text-[#0071E3]" />
+                      Прикрепить файл
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void startVoiceRec()}
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-medium text-[#1D1D1F] hover:bg-black/5"
+                    >
+                      <Mic className="h-4 w-4 text-[#0071E3]" />
+                      Голосовое сообщение
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void startScreenRec()}
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-medium text-[#1D1D1F] hover:bg-black/5"
+                    >
+                      <MonitorUp className="h-4 w-4 text-[#0071E3]" />
+                      Запись экрана
+                    </button>
+                  </div>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setAttachOpen((o) => !o)}
+                disabled={rec !== null}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#6E6E73] transition-colors hover:bg-black/5 disabled:opacity-40"
+                title="Прикрепить"
+              >
+                <Paperclip className="h-5 w-5" />
+              </button>
+            </div>
             <input
               className={inputCls}
               value={text}
