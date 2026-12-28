@@ -9,7 +9,9 @@ import {
   Headset,
   KeyRound,
   LogOut,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Minus,
   X,
 } from 'lucide-react'
@@ -879,6 +881,7 @@ function ChatWindow({
   onToggleOnline?: () => void
 }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const [full, setFull] = useState(false)
   const winRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number } | null>(null)
 
@@ -909,16 +912,22 @@ function ChatWindow({
   return (
     <div
       ref={winRef}
-      className={`fixed right-4 bottom-4 z-40 flex w-[min(430px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-2xl ${
-        min ? '' : 'h-[min(600px,calc(100vh-5rem))]'
-      }`}
-      style={pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
+      className={
+        full
+          ? 'fixed inset-3 z-40 flex flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-2xl'
+          : `fixed right-4 bottom-4 z-40 flex w-[min(430px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-2xl ${
+              min ? '' : 'h-[min(600px,calc(100vh-5rem))]'
+            }`
+      }
+      style={!full && pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto' } : undefined}
     >
       <div
-        className="flex cursor-move items-center justify-between border-b border-black/10 px-4 py-2.5 select-none"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        className={`flex items-center justify-between border-b border-black/10 px-4 py-2.5 select-none ${
+          full ? '' : 'cursor-move'
+        }`}
+        onPointerDown={full ? undefined : onPointerDown}
+        onPointerMove={full ? undefined : onPointerMove}
+        onPointerUp={full ? undefined : onPointerUp}
       >
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <MessageSquare className="h-4 w-4 shrink-0 text-[#0071E3]" />
@@ -927,7 +936,21 @@ function ChatWindow({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={onToggleMin}
+            onClick={() => {
+              setFull((v) => !v)
+              if (min) onToggleMin()
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6E73] transition-colors hover:bg-black/5"
+            aria-label={full ? 'В окно' : 'Развернуть на весь экран'}
+          >
+            {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFull(false)
+              onToggleMin()
+            }}
             className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6E6E73] transition-colors hover:bg-black/5"
             aria-label={min ? 'Развернуть' : 'Свернуть'}
           >

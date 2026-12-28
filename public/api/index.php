@@ -1349,7 +1349,7 @@ switch ($action) {
                     $members[] = [
                         'id' => 'req:' . $r['id'],
                         'login' => 'req',
-                        'name' => 'Обращение #' . $r['num'],
+                        'name' => '#' . $r['num'],
                         'position' => trim(($r['company_name'] ?? '') . ' · ' . ($r['from_name'] ?? ''), ' ·'),
                         'companies' => ['Обращение'],
                         'status' => $r['status'] ?? 'new',
@@ -1385,11 +1385,11 @@ switch ($action) {
             /* «Обращения»: техподдержка видит всё, заявитель — ленту своих обращений */
             $sup = cloud_is_support_user($cu, $companiesFile);
             $myReqs = [];
-            if (!$sup) {
-                $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
-                foreach ($reqsFile['list'] ?? [] as $r) {
-                    if (($r['from'] ?? '') === $cu['id']) $myReqs[$r['id']] = true;
-                }
+            $reqInfo = [];
+            $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
+            foreach ($reqsFile['list'] ?? [] as $r) {
+                if (($r['from'] ?? '') === $cu['id']) $myReqs[$r['id']] = true;
+                $reqInfo[$r['id']] = ['num' => $r['num'] ?? 0, 'status' => $r['status'] ?? 'new'];
             }
             foreach ($store['list'] as $m) {
                 if (($m['to'] ?? '') !== 'support') continue;
@@ -1397,6 +1397,11 @@ switch ($action) {
                     $mr = $m['req'] ?? null;
                     $ok = $mr ? isset($myReqs[$mr]) : $m['from'] === $cu['id'];
                     if (!$ok) continue;
+                }
+                $ri = $reqInfo[$m['req'] ?? ''] ?? null;
+                if ($ri) {
+                    $m['req_num'] = $ri['num'];
+                    $m['req_status'] = $ri['status'];
                 }
                 $out[] = $m;
             }

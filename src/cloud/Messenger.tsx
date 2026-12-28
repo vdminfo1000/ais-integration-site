@@ -491,6 +491,11 @@ export function Messenger({
                 >
                   {(!own || isRequests) && (
                     <div className="mb-0.5 text-[11px] font-medium text-[#0071E3]">
+                      {m.req_num != null && (
+                        <span className="mr-1 rounded bg-[#FF9F0A]/15 px-1.5 py-px font-semibold text-[#B07600]">
+                          #{m.req_num}
+                        </span>
+                      )}
                       {m.from_name}
                       {m.from_company && (
                         <span className="font-normal text-[#86868B]"> · {m.from_company}</span>
@@ -529,7 +534,11 @@ export function Messenger({
                   )}
                   {m.text && <div className="break-words whitespace-pre-wrap">{m.text}</div>}
                   {isRequests && user.support && (
-                    m.accepted_by ? (
+                    m.req_status === 'done' ? (
+                      <div className="mt-1.5 rounded-lg bg-green-100 px-2 py-1 text-[11px] font-semibold text-green-800">
+                        Выполнено{m.accepted_name ? `: ${m.accepted_name}` : ''}
+                      </div>
+                    ) : m.accepted_by ? (
                       <div className="mt-1.5 rounded-lg bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700">
                         Принято: {m.accepted_name ?? 'техподдержка'}
                       </div>

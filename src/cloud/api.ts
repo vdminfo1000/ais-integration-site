@@ -133,6 +133,10 @@ export interface ChatMessage {
   missed?: boolean
   accepted_by?: string | null
   accepted_name?: string | null
+  /* тикет обращения */
+  req?: string | null
+  req_num?: number
+  req_status?: string
 }
 
 export interface Signal {
