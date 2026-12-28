@@ -32,6 +32,14 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
 ]
 
+const ROLE_TITLES: Record<string, string> = {
+  govern: 'Гос. заказчик',
+  developer: 'Девелопер/Застройщик',
+  designer: 'Проектировщик',
+  contractor: 'Подрядчик',
+  control: 'Стройконтроль',
+}
+
 type Page = { kind: 'area'; id: string } | { kind: 'password' }
 
 function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
@@ -364,16 +372,21 @@ export function CloudApp() {
       .finally(() => setBooting(false))
   }, [])
 
-  const allowedAreas = useMemo(
-    () => AREAS.filter((a) => user?.areas.includes(a.id)),
-    [user],
-  )
-
   const activeCompany =
     user?.companies.find((c) => c.id === companyId) ?? user?.companies[0] ?? null
 
+  /* разделы активной среды: права пользователя ∩ инструменты ролей компании */
+  const allowedAreas = useMemo(() => {
+    const set = activeCompany?.areas ?? user?.areas ?? []
+    return AREAS.filter((a) => set.includes(a.id))
+  }, [user, activeCompany])
+
   const currentPage: Page | null =
-    page ?? (allowedAreas[0] ? { kind: 'area', id: allowedAreas[0].id } : { kind: 'password' })
+    page && (page.kind !== 'area' || allowedAreas.some((a) => a.id === page.id))
+      ? page
+      : allowedAreas[0]
+        ? { kind: 'area', id: allowedAreas[0].id }
+        : { kind: 'password' }
 
   if (booting) {
     return (
@@ -467,7 +480,10 @@ export function CloudApp() {
                 <select
                   className="w-full rounded-lg border border-black/10 bg-white px-2.5 py-2 text-xs font-medium outline-none focus:border-[#0071E3]"
                   value={activeCompany?.id ?? ''}
-                  onChange={(e) => setCompanyId(e.target.value)}
+                  onChange={(e) => {
+                    setCompanyId(e.target.value)
+                    setPage(null)
+                  }}
                 >
                   {user.companies.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -475,6 +491,18 @@ export function CloudApp() {
                     </option>
                   ))}
                 </select>
+              )}
+              {(activeCompany?.roles ?? []).length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {activeCompany!.roles.map((r) => (
+                    <span
+                      key={r}
+                      className="rounded-full bg-black/5 px-2 py-0.5 text-[10px] font-medium text-[#6E6E73]"
+                    >
+                      {ROLE_TITLES[r] ?? r}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           )}

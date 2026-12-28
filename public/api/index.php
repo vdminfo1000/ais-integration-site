@@ -33,6 +33,15 @@ const ALLOWED_SECTIONS = [
 ];
 /* Разделы облачного рабочего пространства */
 const CLOUD_AREAS = ['projects', 'files', 'documents', 'analytics'];
+/* Роли компаний и инструменты (разделы), доступные каждой роли */
+const COMPANY_ROLES = ['govern', 'developer', 'designer', 'contractor', 'control'];
+const ROLE_AREAS = [
+    'govern'     => ['projects', 'documents', 'analytics'],
+    'developer'  => ['projects', 'files', 'documents', 'analytics'],
+    'designer'   => ['files', 'documents'],
+    'contractor' => ['projects', 'files', 'documents'],
+    'control'    => ['projects', 'documents', 'analytics'],
+];
 const MAX_BODY = 524288;      // 512 КБ
 const LOGIN_MAX_ATTEMPTS = 8;
 const LOGIN_LOCK_SECONDS = 900;
@@ -184,11 +193,23 @@ function current_cloud_user(array $cloudFile): ?array {
     return null;
 }
 
+/* Объединение разделов, открытых ролями компании (пустой список ролей = все разделы) */
+function company_role_areas(array $company): array {
+    $roles = array_values(array_intersect($company['roles'] ?? [], COMPANY_ROLES));
+    if (!$roles) return CLOUD_AREAS;
+    $out = [];
+    foreach ($roles as $r) {
+        $out = array_merge($out, ROLE_AREAS[$r] ?? []);
+    }
+    return array_values(array_unique($out));
+}
+
 function public_cloud_user(array $u, array $companiesFile): array {
     $byId = [];
     foreach ($companiesFile['companies'] as $c) {
         $byId[$c['id']] = $c;
     }
+    $userAreas = array_values(array_intersect($u['areas'] ?? [], CLOUD_AREAS));
     $companies = [];
     foreach (($u['companies'] ?? []) as $cid) {
         if (isset($byId[$cid])) {
@@ -196,6 +217,9 @@ function public_cloud_user(array $u, array $companiesFile): array {
                 'id' => $cid,
                 'inn' => $byId[$cid]['inn'],
                 'name' => $byId[$cid]['name'],
+                'roles' => array_values(array_intersect($byId[$cid]['roles'] ?? [], COMPANY_ROLES)),
+                /* разделы, реально доступные в этой среде: права пользователя ∩ роли компании */
+                'areas' => array_values(array_intersect($userAreas, company_role_areas($byId[$cid]))),
             ];
         }
     }
@@ -204,7 +228,7 @@ function public_cloud_user(array $u, array $companiesFile): array {
         'login' => $u['login'],
         'name' => $u['name'] ?? $u['login'],
         'position' => $u['position'] ?? '',
-        'areas' => array_values(array_intersect($u['areas'] ?? [], CLOUD_AREAS)),
+        'areas' => $userAreas,
         'companies' => $companies,
     ];
 }
@@ -575,8 +599,15 @@ switch ($action) {
                 $cloudFile['users']
             ),
             'allAreas' => CLOUD_AREAS,
+            'allRoles' => COMPANY_ROLES,
+            'roleAreas' => ROLE_AREAS,
             'companies' => array_map(
-                fn($c) => ['id' => $c['id'], 'inn' => $c['inn'], 'name' => $c['name']],
+                fn($c) => [
+                    'id' => $c['id'],
+                    'inn' => $c['inn'],
+                    'name' => $c['name'],
+                    'roles' => array_values(array_intersect($c['roles'] ?? [], COMPANY_ROLES)),
+                ],
                 $companiesFile['companies']
             ),
         ]);
@@ -668,6 +699,10 @@ switch ($action) {
         $id = (string)($in['id'] ?? '');
         $inn = trim((string)($in['inn'] ?? ''));
         $name = trim((string)($in['name'] ?? ''));
+        $roles = array_values(array_intersect(
+            is_array($in['roles'] ?? null) ? $in['roles'] : [],
+            COMPANY_ROLES
+        ));
 
         if (!valid_inn($inn)) {
             respond(400, ['error' => 'ИНН: 10 или 12 цифр']);
@@ -688,6 +723,7 @@ switch ($action) {
                 'id' => bin2hex(random_bytes(8)),
                 'inn' => $inn,
                 'name' => $name,
+                'roles' => $roles,
                 'created' => time(),
             ];
         } else {
@@ -703,6 +739,7 @@ switch ($action) {
             }
             $companies[$idx]['inn'] = $inn;
             $companies[$idx]['name'] = $name;
+            $companies[$idx]['roles'] = $roles;
         }
         if (!write_json($CLOUD_COMPANIES_FILE, $companiesFile)) {
             respond(500, ['error' => 'Не удалось сохранить']);

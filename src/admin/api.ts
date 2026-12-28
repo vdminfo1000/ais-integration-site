@@ -111,6 +111,8 @@ export interface CloudCompany {
   id: string
   inn: string
   name: string
+  roles: string[]
+  areas?: string[]
 }
 
 export interface CloudUser {
@@ -126,6 +128,8 @@ export async function apiListCloudUsers() {
   return request<{
     users: CloudUser[]
     allAreas: string[]
+    allRoles: string[]
+    roleAreas: Record<string, string[]>
     companies: CloudCompany[]
   }>('cloud_users')
 }
@@ -158,6 +162,7 @@ export interface CloudCompanyPayload {
   id?: string
   inn: string
   name: string
+  roles: string[]
 }
 
 export async function apiSaveCloudCompany(payload: CloudCompanyPayload) {

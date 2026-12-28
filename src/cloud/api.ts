@@ -2,6 +2,9 @@ export interface CloudCompany {
   id: string
   inn: string
   name: string
+  roles: string[]
+  /* разделы, реально доступные пользователю в этой среде */
+  areas: string[]
 }
 
 export interface CloudUser {
