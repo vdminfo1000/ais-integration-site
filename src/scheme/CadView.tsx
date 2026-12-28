@@ -545,17 +545,18 @@ export function CadView({
     }
   }
 
-  const onWheel = (ev: React.WheelEvent) => {
-    const r = boxRef.current!.getBoundingClientRect()
-    const sx = ev.clientX - r.left
-    const sy = ev.clientY - r.top
-    const f = ev.deltaY < 0 ? 1.15 : 1 / 1.15
+  const zoomAt = (sx: number, sy: number, f: number) => {
     setView((v) => {
       const k = Math.min(5000, Math.max(0.0001, v.k * f))
       const wx = (sx - v.tx) / v.k
       const wy = (v.ty - sy) / v.k
       return { k, tx: sx - wx * k, ty: sy + wy * k }
     })
+  }
+
+  const onWheel = (ev: React.WheelEvent) => {
+    const r = boxRef.current!.getBoundingClientRect()
+    zoomAt(ev.clientX - r.left, ev.clientY - r.top, ev.deltaY < 0 ? 1.15 : 1 / 1.15)
   }
 
   const onDblClick = () => finishDraft()
@@ -802,6 +803,27 @@ export function CadView({
         <span>{cursor && Number.isFinite(cursor.x) && Number.isFinite(cursor.y) ? `${cursor.x.toFixed(2)} ; ${cursor.y.toFixed(2)}` : ''}</span>
         <span className="text-white/40">{hint}</span>
         {measure && <span className="text-[#4CD964]">{measure.text}</span>}
+      </div>
+      {/* кнопки масштаба */}
+      <div className="absolute right-2 bottom-2 flex flex-col gap-1">
+        <button
+          type="button"
+          title="Увеличить"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => zoomAt(size.w / 2, size.h / 2, 1.4)}
+          className="flex h-7 w-7 items-center justify-center rounded-md bg-black/50 text-sm font-bold text-white/80 transition-colors hover:bg-black/70 hover:text-white"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          title="Уменьшить"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.4)}
+          className="flex h-7 w-7 items-center justify-center rounded-md bg-black/50 text-sm font-bold text-white/80 transition-colors hover:bg-black/70 hover:text-white"
+        >
+          −
+        </button>
       </div>
       {selEntities.length === 0 && ['move', 'copy', 'rotate', 'mirror', 'scale'].includes(tool) && (
         <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-md bg-[#FFB020]/90 px-3 py-1 text-[11px] font-medium text-black">
