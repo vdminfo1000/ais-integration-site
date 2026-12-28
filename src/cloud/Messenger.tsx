@@ -68,6 +68,7 @@ export function Messenger({
   const [request, setRequest] = useState<SupportRequest | null>(null)
   const [staff, setStaff] = useState<{ id: string; name: string; position?: string }[]>([])
   const [transferOpen, setTransferOpen] = useState(false)
+  const [transferSeq, setTransferSeq] = useState<number | null>(null)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState('')
@@ -217,13 +218,28 @@ export function Messenger({
     }
   }
 
-  const openTransfer = () => {
-    if (!transferOpen && staff.length === 0) {
+  const loadStaff = () => {
+    if (staff.length === 0) {
       cloudSupportStaff()
         .then((r) => setStaff(r.staff))
         .catch(() => {})
     }
+  }
+
+  const openTransfer = () => {
+    if (!transferOpen) loadStaff()
     setTransferOpen((v) => !v)
+  }
+
+  /* передача неназначенного обращения прямо из «Обращений» */
+  const transferUnassigned = async (m: ChatMessage, uid: string) => {
+    try {
+      await cloudRequestTransfer(m.req ?? '', uid, m.req ? undefined : m.seq)
+      setTransferSeq(null)
+      loadContacts()
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Не удалось передать обращение')
+    }
   }
 
   const removeContact = async (uid: string) => {
@@ -518,13 +534,52 @@ export function Messenger({
                         Принято: {m.accepted_name ?? 'техподдержка'}
                       </div>
                     ) : (
-                      <button
-                        type="button"
-                        onClick={() => void acceptRequest(m.seq)}
-                        className="gloss-btn-primary mt-1.5 rounded-lg px-3 py-1 text-[11px] font-medium"
-                      >
-                        Принять
-                      </button>
+                      <div className="relative mt-1.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void acceptRequest(m.seq)}
+                          className="gloss-btn-primary rounded-lg px-3 py-1 text-[11px] font-medium"
+                        >
+                          Принять
+                        </button>
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              loadStaff()
+                              setTransferSeq(transferSeq === m.seq ? null : m.seq)
+                            }}
+                            className="rounded-lg border border-black/10 bg-white px-3 py-1 text-[11px] font-medium text-[#6E6E73] transition-colors hover:bg-black/5"
+                          >
+                            Передать ▾
+                          </button>
+                          {transferSeq === m.seq && (
+                            <div className="absolute bottom-full left-0 z-20 mb-1 w-56 overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl">
+                              <div className="border-b border-black/5 px-3 py-1.5 text-[10px] font-semibold text-[#86868B] uppercase">
+                                Передать сотруднику
+                              </div>
+                              {staff.length === 0 && (
+                                <div className="px-3 py-2 text-[11px] text-[#86868B]">
+                                  Нет других сотрудников ТП
+                                </div>
+                              )}
+                              {staff.map((s) => (
+                                <button
+                                  key={s.id}
+                                  type="button"
+                                  onClick={() => void transferUnassigned(m, s.id)}
+                                  className="flex w-full flex-col px-3 py-2 text-left hover:bg-black/5"
+                                >
+                                  <span className="text-[12px] font-medium">{s.name}</span>
+                                  {s.position && (
+                                    <span className="text-[10px] text-[#86868B]">{s.position}</span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     )
                   )}
                   {own && isRequests && !m.accepted_by && !user.support && (

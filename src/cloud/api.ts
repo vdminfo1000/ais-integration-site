@@ -188,10 +188,10 @@ export async function cloudRequestStatus(req: string, status: 'work' | 'done') {
   })
 }
 
-export async function cloudRequestTransfer(req: string, uid: string) {
+export async function cloudRequestTransfer(req: string, uid: string, seq?: number) {
   await request('cloud_request_transfer', {
     method: 'POST',
-    body: JSON.stringify({ req, uid }),
+    body: JSON.stringify({ req, uid, seq }),
   })
 }
 

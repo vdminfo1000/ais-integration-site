@@ -808,6 +808,7 @@ switch ($action) {
         respond(200, ['user' => $pu, 'csrf' => $_SESSION['csrf']]);
 
     case 'cloud_logout':
+        presence_set(false);
         unset($_SESSION['cloud_uid']);
         unset($_SESSION['support_online']);
         respond(200, ['ok' => true]);
@@ -1212,10 +1213,22 @@ switch ($action) {
         $in = body_json();
         $reqId = (string)($in['req'] ?? '');
         $targetId = (string)($in['uid'] ?? '');
+        /* тикет по seq сообщения — для передачи прямо из «Обращений» */
+        if ($reqId === '') {
+            $seq = (int)($in['seq'] ?? 0);
+            $store = read_json($CLOUD_MSGS_FILE, ['next' => 1, 'list' => []]);
+            foreach ($store['list'] as $m) {
+                if (($m['seq'] ?? 0) === $seq && ($m['to'] ?? '') === 'support') {
+                    $reqId = (string)($m['req'] ?? '');
+                    break;
+                }
+            }
+        }
         $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
         $req = support_req_by_id($reqsFile, $reqId);
         if (!$req) respond(404, ['error' => 'Обращение не найдено']);
-        if (($req['assignee'] ?? '') !== $cu['id']) {
+        /* передать можно своё обращение или неназначенное */
+        if (!empty($req['assignee']) && $req['assignee'] !== $cu['id']) {
             respond(403, ['error' => 'Обращение ведёт другой сотрудник']);
         }
         $target = null;
