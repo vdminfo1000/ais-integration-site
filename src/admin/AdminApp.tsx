@@ -221,7 +221,7 @@ export function AdminApp() {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-black/10 bg-white">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col border-r border-black/10 bg-white">
         <div className="flex items-center gap-2.5 border-b border-black/10 px-5 py-4">
           <img src="/logo.png" alt="" className="h-7 w-auto" />
           <div>
@@ -229,7 +229,7 @@ export function AdminApp() {
             <div className="text-xs text-[#86868B]">{user.login}</div>
           </div>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+        <nav className="admin-nav flex-1 space-y-1 overflow-y-auto p-3">
           <div className="px-1.5 pb-1 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
             Разделы сайта
           </div>
