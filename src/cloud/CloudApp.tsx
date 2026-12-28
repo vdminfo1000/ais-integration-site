@@ -150,13 +150,6 @@ const DEMO_DOCS = [
   { name: 'Предписание технадзора № 12', type: 'Предписание', status: 'Закрыто', date: '14.12.2026' },
 ]
 
-const DEMO_STATS = [
-  { label: 'Активных проектов', value: '4', trend: '+1 за квартал' },
-  { label: 'Открытых замечаний', value: '23', trend: '−12 за неделю' },
-  { label: 'Коллизий в моделях', value: '7', trend: '−38% к ноябрю' },
-  { label: 'Отклонение от графика', value: '2,4%', trend: 'в пределах нормы' },
-]
-
 function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) {
   if (id === 'schemes') {
     return (
@@ -251,20 +244,7 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
     )
   }
 
-  return (
-    <div>
-      <h2 className="mb-6 text-xl font-semibold tracking-tight">Аналитика</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {DEMO_STATS.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-black/10 bg-white p-5">
-            <div className="text-xs font-medium text-[#86868B]">{s.label}</div>
-            <div className="mt-2 text-3xl font-semibold tracking-tight">{s.value}</div>
-            <div className="mt-1 text-xs text-[#0071E3]">{s.trend}</div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+  return <CompanyAnalytics companyId={companyId} />
 }
 
 /* ---------- раздел «Проекты»: объекты, где компания пользователя — участник ---------- */
@@ -370,6 +350,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             </div>
             {cur === 'schemes' ? (
               <SchemeList companyId={companyId ?? ''} project={open} />
+            ) : cur === 'analytics' ? (
+              /* аналитика только по этому объекту */
+              <AnalyticsView projects={[open]} stages={stages} single />
             ) : (
               cur && <AreaPanel id={cur} companyId={companyId} />
             )}
@@ -1120,6 +1103,267 @@ function ChatWindow({
           />
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ---------- аналитика по объектам ---------- */
+
+const ANALYTICS_STAGE_ORDER = ['pre', 'design', 'construction', 'operation']
+
+function fmtTs(ts: number): string {
+  return ts ? new Date(ts * 1000).toLocaleDateString('ru-RU') : '—'
+}
+
+function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-2xl border border-black/10 bg-white p-5">
+      <div className="text-xs font-medium text-[#86868B]">{label}</div>
+      <div className="mt-2 truncate text-2xl font-semibold tracking-tight">{value}</div>
+      {sub && <div className="mt-1 text-xs text-[#0071E3]">{sub}</div>}
+    </div>
+  )
+}
+
+/* сводка по набору объектов: один объект (single) или все объекты компании */
+function AnalyticsView({
+  projects,
+  stages,
+  single,
+}: {
+  projects: CloudProject[]
+  stages: Record<string, string>
+  single?: boolean
+}) {
+  const companies = new Map<string, string>()
+  const roleCount: Record<string, { title: string; n: number }> = {}
+  let intsOn = 0
+  let intsAll = 0
+  for (const p of projects) {
+    for (const m of p.companies) {
+      companies.set(m.company_id, m.company_name)
+      const rc = roleCount[m.role] ?? { title: m.role_title || m.role, n: 0 }
+      rc.n += 1
+      roleCount[m.role] = rc
+    }
+    intsAll += p.integrations.length
+    intsOn += p.integrations.filter((i) => i.enabled).length
+  }
+  const stageCount = (s: string) => projects.filter((p) => p.stage === s).length
+  const stageTitle = (s: string) => stages[s] ?? s
+
+  if (single) {
+    const p = projects[0]
+    if (!p) return null
+    const pIntsOn = p.integrations.filter((i) => i.enabled).length
+    return (
+      <div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Стадия" value={stageTitle(p.stage)} sub={`создан ${fmtTs(p.created)}`} />
+          <StatCard label="Участников" value={String(p.companies.length)} sub="компаний в объекте" />
+          <StatCard
+            label="Интеграции"
+            value={`${pIntsOn} / ${p.integrations.length}`}
+            sub="включено из настроенных"
+          />
+          <StatCard label="Обновлён" value={fmtTs(p.updated)} sub="последнее изменение" />
+        </div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+            <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-3 text-xs font-medium text-[#6E6E73]">
+              Компании-участники
+            </div>
+            {p.companies.length === 0 ? (
+              <div className="px-4 py-5 text-sm text-[#86868B]">Участники не назначены</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <tbody>
+                  {p.companies.map((m) => (
+                    <tr key={m.company_id} className="border-b border-black/5 last:border-0">
+                      <td className="px-4 py-2.5 font-medium">{m.company_name}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <span className="rounded-full bg-[#0071E3]/10 px-2.5 py-1 text-[11px] font-medium text-[#0071E3]">
+                          {m.role_title}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+            <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-3 text-xs font-medium text-[#6E6E73]">
+              Интеграции с внешними платформами
+            </div>
+            {p.integrations.length === 0 ? (
+              <div className="px-4 py-5 text-sm text-[#86868B]">Интеграции не настроены</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <tbody>
+                  {p.integrations.map((i, idx) => (
+                    <tr key={idx} className="border-b border-black/5 last:border-0">
+                      <td className="px-4 py-2.5 font-medium">{i.platform || i.url || '—'}</td>
+                      <td className="max-w-0 truncate px-4 py-2.5 text-[#6E6E73]">{i.url}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <span
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                            i.enabled ? 'bg-green-50 text-green-700' : 'bg-black/5 text-[#86868B]'
+                          }`}
+                        >
+                          {i.enabled ? 'Вкл' : 'Выкл'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Объектов всего"
+          value={String(projects.length)}
+          sub={stageCount('construction') > 0 ? `${stageCount('construction')} на стадии «${stageTitle('construction')}»` : undefined}
+        />
+        <StatCard
+          label="Компаний-участников"
+          value={String(companies.size)}
+          sub={`${projects.reduce((n, p) => n + p.companies.length, 0)} назначений ролей`}
+        />
+        <StatCard label="Интеграций включено" value={`${intsOn} / ${intsAll}`} sub="по всем объектам" />
+        <StatCard
+          label="Объектов в эксплуатации"
+          value={String(stageCount('operation'))}
+          sub={stageCount('design') > 0 ? `${stageCount('design')} в проектировании` : undefined}
+        />
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+          <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-3 text-xs font-medium text-[#6E6E73]">
+            Объекты компании
+          </div>
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-black/5 text-xs text-[#86868B]">
+                <th className="px-4 py-2.5 font-medium">Объект</th>
+                <th className="px-4 py-2.5 font-medium">Стадия</th>
+                <th className="px-4 py-2.5 font-medium">Роль компании</th>
+                <th className="px-4 py-2.5 text-right font-medium">Участн.</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((p) => (
+                <tr key={p.id} className="border-b border-black/5 last:border-0">
+                  <td className="max-w-0 truncate px-4 py-2.5 font-medium">
+                    <span className="mr-1 text-[#86868B]">#{p.num}</span>
+                    {p.name}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${PROJECT_STAGE_CLS[p.stage] ?? PROJECT_STAGE_CLS.pre}`}>
+                      {stageTitle(p.stage)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 text-[#6E6E73]">{p.my_role_title ?? '—'}</td>
+                  <td className="px-4 py-2.5 text-right text-[#6E6E73]">{p.companies.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
+          <div className="border-b border-black/10 bg-[#FAFAFC] px-4 py-3 text-xs font-medium text-[#6E6E73]">
+            По стадиям
+          </div>
+          <div className="space-y-2.5 p-4">
+            {ANALYTICS_STAGE_ORDER.map((s) => {
+              const n = stageCount(s)
+              const pct = projects.length ? Math.round((n / projects.length) * 100) : 0
+              return (
+                <div key={s}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="text-[#6E6E73]">{stageTitle(s)}</span>
+     
+                    <span className="font-medium">{n}</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-black/5">
+                    <div className="h-full rounded-full bg-[#0071E3]" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )
+            })}
+            {Object.keys(roleCount).length > 0 && (
+              <div className="mt-4 border-t border-black/10 pt-3">
+                <div className="mb-2 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
+                  Роли участников
+                </div>
+                {Object.values(roleCount)
+                  .sort((a, b) => b.n - a.n)
+                  .slice(0, 6)
+                  .map((r) => (
+                    <div key={r.title} className="flex items-center justify-between py-0.5 text-xs">
+                      <span className="truncate text-[#6E6E73]">{r.title}</span>
+                      <span className="ml-2 font-medium">{r.n}</span>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* раздел «Аналитика» боковой панели: сводка по всем объектам компании */
+function CompanyAnalytics({ companyId }: { companyId: string | null }) {
+  const [projects, setProjects] = useState<CloudProject[] | null>(null)
+  const [stages, setStages] = useState<Record<string, string>>({})
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    setErr('')
+    setStages({})
+    if (!companyId) {
+      setProjects([])
+      return
+    }
+    setProjects(null)
+    cloudProjects(companyId)
+      .then((r) => {
+        setProjects(r.projects)
+        setStages(r.stages)
+      })
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
+  }, [companyId])
+
+  return (
+    <div>
+      <h2 className="mb-2 text-xl font-semibold tracking-tight">Аналитика</h2>
+      <p className="mb-6 text-sm text-[#6E6E73]">Сводка по всем объектам компании</p>
+      {err && (
+        <div className="mb-4 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">{err}</div>
+      )}
+      {!companyId ? (
+        <div className="rounded-2xl border border-black/10 bg-white p-6 text-sm text-[#6E6E73]">
+          Выберите среду компании
+        </div>
+      ) : projects === null ? (
+        <div className="text-sm text-[#86868B]">Загрузка…</div>
+      ) : projects.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-black/15 px-6 py-10 text-center text-sm text-[#86868B]">
+          Компания пока не назначена участником ни одного объекта
+        </div>
+      ) : (
+        <AnalyticsView projects={projects} stages={stages} />
+      )}
     </div>
   )
 }
