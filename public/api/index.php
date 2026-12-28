@@ -73,21 +73,21 @@ const PROJECT_ROLES = [
 ];
 /* Инструменты среды объекта, доступные каждой роли участника */
 const PROJECT_ROLE_AREAS = [
-    'investor'              => ['files', 'documents', 'analytics'],
-    'developer'             => ['files', 'documents', 'schemes', 'analytics'],
-    'customer'              => ['files', 'documents', 'analytics'],
-    'tech_customer'         => ['files', 'documents', 'schemes', 'analytics'],
-    'general_designer'      => ['files', 'documents', 'schemes'],
-    'designer'              => ['files', 'documents', 'schemes'],
-    'general_contractor'    => ['files', 'documents', 'schemes', 'analytics'],
-    'contractor'            => ['files', 'documents', 'schemes'],
-    'subcontractor'         => ['files', 'documents', 'schemes'],
-    'construction_control'  => ['files', 'documents', 'schemes', 'analytics'],
-    'author_supervision'    => ['files', 'documents', 'schemes'],
-    'operator'              => ['files', 'documents'],
-    'state_customer'        => ['files', 'documents', 'analytics'],
-    'grbs'                  => ['documents', 'analytics'],
-    'other'                 => ['files', 'documents'],
+    'investor'              => ['analytics'],
+    'developer'             => ['schemes', 'analytics'],
+    'customer'              => ['analytics'],
+    'tech_customer'         => ['schemes', 'analytics'],
+    'general_designer'      => ['schemes'],
+    'designer'              => ['schemes'],
+    'general_contractor'    => ['schemes', 'analytics'],
+    'contractor'            => ['schemes'],
+    'subcontractor'         => ['schemes'],
+    'construction_control'  => ['schemes', 'analytics'],
+    'author_supervision'    => ['schemes'],
+    'operator'              => ['schemes'],
+    'state_customer'        => ['analytics'],
+    'grbs'                  => ['analytics'],
+    'other'                 => ['schemes'],
 ];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */

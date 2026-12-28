@@ -170,8 +170,8 @@ export function SchemeApp() {
   const [fitSignal, setFitSignal] = useState(0)
   const [expandedLayer, setExpandedLayer] = useState<string | null>(null)
   const [zoomTarget, setZoomTarget] = useState<{ min: Pt; max: Pt; n: number } | null>(null)
-  const [leftOpen, setLeftOpen] = useState(true)
-  const [rightOpen, setRightOpen] = useState(true)
+  const [leftOpen, setLeftOpen] = useState(false)
+  const [rightOpen, setRightOpen] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [store, setStore] = useState<SchemeStore | null>(null)
@@ -189,7 +189,13 @@ export function SchemeApp() {
   const cogoRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    const onFs = () => setIsFs(!!document.fullscreenElement)
+    const onFs = () => {
+      const fs = !!document.fullscreenElement
+      setIsFs(fs)
+      /* по умолчанию: в обычном окне панели свёрнуты, на весь экран — развёрнуты */
+      setLeftOpen(fs)
+      setRightOpen(fs)
+    }
     document.addEventListener('fullscreenchange', onFs)
     return () => document.removeEventListener('fullscreenchange', onFs)
   }, [])
