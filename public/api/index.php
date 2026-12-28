@@ -26,6 +26,7 @@ $CLOUD_REQS_FILE = $DATA_DIR . '/cloud_requests.json';
 $CLOUD_SIGNALS_FILE = $DATA_DIR . '/cloud_signals.json';
 $CLOUD_FILES_FILE = $DATA_DIR . '/cloud_files.json';
 $CLOUD_SCHEMES_FILE = $DATA_DIR . '/cloud_schemes.json';
+$CLOUD_PROJECTS_FILE = $DATA_DIR . '/cloud_projects.json';
 $UPLOAD_DIR = $DATA_DIR . '/cloud_uploads';
 $INSTALL_FILE = $DATA_DIR . '/install-password.txt';
 $ATTEMPTS_FILE = $DATA_DIR . '/login-attempts.json';
@@ -44,6 +45,31 @@ const ROLE_AREAS = [
     'designer'   => ['files', 'documents'],
     'contractor' => ['projects', 'files', 'documents', 'schemes'],
     'control'    => ['projects', 'documents', 'analytics'],
+];
+/* Стадии жизненного цикла объекта */
+const PROJECT_STAGES = [
+    'pre'          => 'Предпроектная',
+    'design'       => 'Проектирование',
+    'construction' => 'Строительство',
+    'operation'    => 'Эксплуатация',
+];
+/* Роли компаний-участников объекта */
+const PROJECT_ROLES = [
+    'investor'              => 'Инвестор',
+    'developer'             => 'Застройщик',
+    'customer'              => 'Заказчик',
+    'tech_customer'         => 'Технический заказчик',
+    'general_designer'      => 'Генпроектировщик',
+    'designer'              => 'Проектировщик',
+    'general_contractor'    => 'Генподрядчик',
+    'contractor'            => 'Подрядчик',
+    'subcontractor'         => 'Субподрядчик',
+    'construction_control'  => 'Строительный контроль',
+    'author_supervision'    => 'Авторский надзор',
+    'operator'              => 'Эксплуатирующая организация',
+    'state_customer'        => 'Гос Заказчик',
+    'grbs'                  => 'ГРБС',
+    'other'                 => 'Иной участник',
 ];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
@@ -426,6 +452,52 @@ function support_log_request(array $cu, string $cid, string $kind, string $text,
         if (count($s['list']) > 3000) $s['list'] = array_slice($s['list'], -3000);
         return $m;
     });
+}
+
+/* объект по id */
+function project_by_id(array $store, string $id): ?array {
+    foreach ($store['list'] as $p) {
+        if (($p['id'] ?? '') === $id) return $p;
+    }
+    return null;
+}
+
+/* публичное представление объекта: имена компаний-участников */
+function public_project(array $p, array $companiesFile): array {
+    $names = [];
+    foreach ($companiesFile['companies'] as $c) $names[$c['id']] = $c['name'];
+    $members = [];
+    foreach ($p['companies'] ?? [] as $m) {
+        $cid = (string)($m['company_id'] ?? '');
+        if ($cid === '') continue;
+        $members[] = [
+            'company_id' => $cid,
+            'company_name' => $names[$cid] ?? $cid,
+            'role' => (string)($m['role'] ?? 'other'),
+        ];
+    }
+    $ints = [];
+    foreach ($p['integrations'] ?? [] as $i) {
+        $ints[] = [
+            'platform' => (string)($i['platform'] ?? ''),
+            'url' => (string)($i['url'] ?? ''),
+            'login' => (string)($i['login'] ?? ''),
+            'token' => (string)($i['token'] ?? ''),
+            'enabled' => !empty($i['enabled']),
+        ];
+    }
+    return [
+        'id' => $p['id'],
+        'num' => (int)($p['num'] ?? 0),
+        'name' => $p['name'] ?? '',
+        'address' => $p['address'] ?? '',
+        'description' => $p['description'] ?? '',
+        'stage' => $p['stage'] ?? 'pre',
+        'companies' => $members,
+        'integrations' => $ints,
+        'created' => $p['created'] ?? 0,
+        'updated' => $p['updated'] ?? 0,
+    ];
 }
 
 function public_cloud_user(array $u, array $companiesFile): array {
@@ -1101,6 +1173,196 @@ switch ($action) {
             ];
         }
         respond(200, ['users' => $users]);
+
+    /* ---------------- объекты / проекты (админ облака) ---------------- */
+
+    /* список объектов + словари стадий и ролей участников */
+    case 'cloud_projects':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $store = read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]);
+        respond(200, [
+            'projects' => array_map(
+                fn($p) => public_project($p, $companiesFile),
+                $store['list']
+            ),
+            'stages' => PROJECT_STAGES,
+            'project_roles' => PROJECT_ROLES,
+        ]);
+
+    /* создание/редактирование объекта: данные + стадия */
+    case 'cloud_project_save':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        $name = trim((string)($in['name'] ?? ''));
+        if ($name === '' || mb_strlen($name) > 200) {
+            respond(400, ['error' => 'Укажите название объекта (до 200 символов)']);
+        }
+        $address = mb_substr(trim((string)($in['address'] ?? '')), 0, 300);
+        $description = mb_substr(trim((string)($in['description'] ?? '')), 0, 4000);
+        $stage = (string)($in['stage'] ?? 'pre');
+        if (!isset(PROJECT_STAGES[$stage])) respond(400, ['error' => 'Неизвестная стадия']);
+        $project = update_json(
+            $CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []],
+            function (&$s) use ($id, $name, $address, $description, $stage, $cu) {
+                foreach ($s['list'] as &$p) {
+                    if (($p['id'] ?? '') === $id) {
+                        $p['name'] = $name;
+                        $p['address'] = $address;
+                        $p['description'] = $description;
+                        $p['stage'] = $stage;
+                        $p['updated'] = time();
+                        return $p;
+                    }
+                }
+                unset($p);
+                $p = [
+                    'id' => 'p' . bin2hex(random_bytes(6)),
+                    'num' => $s['next']++,
+                    'name' => $name,
+                    'address' => $address,
+                    'description' => $description,
+                    'stage' => $stage,
+                    'companies' => [],
+                    'integrations' => [],
+                    'created_by' => $cu['id'],
+                    'created' => time(),
+                    'updated' => time(),
+                ];
+                $s['list'][] = $p;
+                return $p;
+            }
+        );
+        if (!is_array($project)) respond(500, ['error' => 'Не удалось сохранить']);
+        respond(200, ['ok' => true, 'project' => public_project($project, $companiesFile)]);
+
+    /* удаление объекта */
+    case 'cloud_project_delete':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $in = body_json();
+        $id = (string)($in['id'] ?? '');
+        update_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []], function (&$s) use ($id) {
+            $s['list'] = array_values(array_filter(
+                $s['list'],
+                fn($p) => ($p['id'] ?? '') !== $id
+            ));
+            return null;
+        });
+        respond(200, ['ok' => true]);
+
+    /* участник объекта: назначить роль компании (пустая роль — убрать) */
+    case 'cloud_project_member':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $in = body_json();
+        $pid = (string)($in['project'] ?? '');
+        $cid = (string)($in['company_id'] ?? '');
+        $role = (string)($in['role'] ?? '');
+        if ($role !== '' && !isset(PROJECT_ROLES[$role])) {
+            respond(400, ['error' => 'Неизвестная роль участника']);
+        }
+        $companyOk = false;
+        foreach ($companiesFile['companies'] as $c) {
+            if ($c['id'] === $cid) { $companyOk = true; break; }
+        }
+        if (!$companyOk) respond(404, ['error' => 'Компания не найдена']);
+        $project = update_json(
+            $CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []],
+            function (&$s) use ($pid, $cid, $role) {
+                foreach ($s['list'] as &$p) {
+                    if (($p['id'] ?? '') !== $pid) continue;
+                    $members = [];
+                    $found = false;
+                    foreach ($p['companies'] ?? [] as $m) {
+                        if (($m['company_id'] ?? '') === $cid) {
+                            $found = true;
+                            if ($role !== '') {
+                                $members[] = ['company_id' => $cid, 'role' => $role];
+                            }
+                        } else {
+                            $members[] = $m;
+                        }
+                    }
+                    if (!$found && $role !== '') {
+                        $members[] = ['company_id' => $cid, 'role' => $role];
+                    }
+                    $p['companies'] = $members;
+                    $p['updated'] = time();
+                    return $p;
+                }
+                unset($p);
+                return null;
+            }
+        );
+        if (!is_array($project)) respond(404, ['error' => 'Объект не найден']);
+        respond(200, ['ok' => true, 'project' => public_project($project, $companiesFile)]);
+
+    /* интеграции объекта с внешними платформами обмена */
+    case 'cloud_project_integrations':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $in = body_json();
+        $pid = (string)($in['project'] ?? '');
+        $rawInts = is_array($in['integrations'] ?? null) ? $in['integrations'] : [];
+        $ints = [];
+        foreach (array_slice($rawInts, 0, 20) as $i) {
+            if (!is_array($i)) continue;
+            $platform = mb_substr(trim((string)($i['platform'] ?? '')), 0, 80);
+            $url = mb_substr(trim((string)($i['url'] ?? '')), 0, 300);
+            if ($platform === '') continue;
+            if ($url !== '' && !preg_match('#^https?://#i', $url)) {
+                respond(400, ['error' => 'URL интеграции должен начинаться с http(s)://']);
+            }
+            $ints[] = [
+                'platform' => $platform,
+                'url' => $url,
+                'login' => mb_substr(trim((string)($i['login'] ?? '')), 0, 120),
+                'token' => mb_substr(trim((string)($i['token'] ?? '')), 0, 300),
+                'enabled' => !empty($i['enabled']),
+            ];
+        }
+        $project = update_json(
+            $CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []],
+            function (&$s) use ($pid, $ints) {
+                foreach ($s['list'] as &$p) {
+                    if (($p['id'] ?? '') !== $pid) continue;
+                    $p['integrations'] = $ints;
+                    $p['updated'] = time();
+                    return $p;
+                }
+                unset($p);
+                return null;
+            }
+        );
+        if (!is_array($project)) respond(404, ['error' => 'Объект не найден']);
+        respond(200, ['ok' => true, 'project' => public_project($project, $companiesFile)]);
 
     /* сотрудник техподдержки включает/выключает приём обращений */
     case 'cloud_support_online':

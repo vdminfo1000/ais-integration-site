@@ -29,6 +29,77 @@ export interface SupportMember {
   areas: string[]
 }
 
+/* ---------------- объекты / проекты (админ облака) ---------------- */
+
+export interface ProjectMember {
+  company_id: string
+  company_name: string
+  role: string
+}
+
+export interface ProjectIntegration {
+  platform: string
+  url: string
+  login: string
+  token: string
+  enabled: boolean
+}
+
+export interface CloudProject {
+  id: string
+  num: number
+  name: string
+  address: string
+  description: string
+  stage: string
+  companies: ProjectMember[]
+  integrations: ProjectIntegration[]
+  created: number
+  updated: number
+}
+
+export async function cloudProjects() {
+  return request<{
+    projects: CloudProject[]
+    stages: Record<string, string>
+    project_roles: Record<string, string>
+  }>('cloud_projects')
+}
+
+export async function cloudProjectSave(p: {
+  id?: string
+  name: string
+  address: string
+  description: string
+  stage: string
+}) {
+  return request<{ ok: boolean; project: CloudProject }>('cloud_project_save', {
+    method: 'POST',
+    body: JSON.stringify(p),
+  })
+}
+
+export async function cloudProjectDelete(id: string) {
+  await request('cloud_project_delete', { method: 'POST', body: JSON.stringify({ id }) })
+}
+
+export async function cloudProjectMember(project: string, companyId: string, role: string) {
+  return request<{ ok: boolean; project: CloudProject }>('cloud_project_member', {
+    method: 'POST',
+    body: JSON.stringify({ project, company_id: companyId, role }),
+  })
+}
+
+export async function cloudProjectIntegrations(
+  project: string,
+  integrations: ProjectIntegration[],
+) {
+  return request<{ ok: boolean; project: CloudProject }>('cloud_project_integrations', {
+    method: 'POST',
+    body: JSON.stringify({ project, integrations }),
+  })
+}
+
 export async function cloudSupportCompanies() {
   return request<{ companies: CloudCompany[] }>('cloud_support_companies')
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3,
   Briefcase,
+  Building2,
   Cloud,
   DraftingCompass,
   FileText,
@@ -28,6 +29,7 @@ import {
   type SupportMember,
 } from './api'
 import { Messenger } from './Messenger'
+import { ProjectsPanel } from './ProjectsPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -49,7 +51,11 @@ const ROLE_TITLES: Record<string, string> = {
   control: 'Стройконтроль',
 }
 
-type Page = { kind: 'area'; id: string } | { kind: 'password' } | { kind: 'support' }
+type Page =
+  | { kind: 'area'; id: string }
+  | { kind: 'password' }
+  | { kind: 'support' }
+  | { kind: 'projects' }
 
 /* контекст техподдержки: чужая среда компании или конкретного пользователя */
 interface SupportCtx {
@@ -630,6 +636,17 @@ export function CloudApp() {
           </div>
           <button
             type="button"
+            className={navBtn(currentPage?.kind === 'projects')}
+            onClick={() => {
+              setPage({ kind: 'projects' })
+              setMobileNav(false)
+            }}
+          >
+            <Building2 className="h-4 w-4" />
+            Объекты
+          </button>
+          <button
+            type="button"
             className={navBtn(currentPage?.kind === 'support')}
             onClick={() => {
               setPage({ kind: 'support' })
@@ -786,7 +803,9 @@ export function CloudApp() {
         )}
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
-          {currentPage?.kind === 'support' ? (
+          {currentPage?.kind === 'projects' ? (
+            <ProjectsPanel />
+          ) : currentPage?.kind === 'support' ? (
             <SupportPanel
               ctx={supportCtx}
               onEnter={(c) => {
