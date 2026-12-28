@@ -20,6 +20,7 @@ import {
   cloudFsUpdate,
   cloudFsUpload,
   type FsItem,
+  type FsSection,
 } from './api'
 
 const inputCls =
@@ -58,7 +59,15 @@ function fmtDocDate(d: string): string {
   return `${dd}.${m}.${y}`
 }
 
-export function FsPanel({ companyId, section }: { companyId: string; section: 'files' | 'documents' }) {
+export function FsPanel({
+  companyId,
+  section,
+  projectId = '',
+}: {
+  companyId: string
+  section: FsSection
+  projectId?: string
+}) {
   const [items, setItems] = useState<FsItem[] | null>(null)
   const [statuses, setStatuses] = useState<string[]>([])
   const [cwd, setCwd] = useState('')
@@ -73,11 +82,12 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
   const [docFile, setDocFile] = useState<File | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const docFileRef = useRef<HTMLInputElement | null>(null)
-  const isDocs = section === 'documents'
+  const isDocs = section !== 'files'
+  const sectionTitle = section === 'files' ? 'Файлы моделей' : section === 'documents' ? 'Документы' : 'Документация'
   const today = new Date().toISOString().slice(0, 10)
 
   const load = () => {
-    cloudFsList(companyId, section)
+    cloudFsList(companyId, section, projectId)
       .then((r) => {
         setItems(r.items)
         setStatuses(r.doc_statuses)
@@ -94,7 +104,7 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
     setEditId(null)
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, section])
+  }, [companyId, section, projectId])
 
   const byId = useMemo(() => {
     const m = new Map<string, FsItem>()
@@ -133,7 +143,7 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
     const name = mkName.trim()
     if (!name) return
     run(async () => {
-      await cloudFsMkdir(companyId, section, cwd, name)
+      await cloudFsMkdir(companyId, section, cwd, name, projectId)
       setMkName('')
       setMkOpen(false)
     })
@@ -141,7 +151,7 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
 
   const uploadFile = (f: File) => {
     run(async () => {
-      await cloudFsUpload(companyId, section, cwd, f, {})
+      await cloudFsUpload(companyId, section, cwd, f, {}, projectId)
     })
   }
 
@@ -153,7 +163,7 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
         doc_type: doc.doc_type,
         status: doc.status,
         doc_date: doc.doc_date,
-      })
+      }, projectId)
       setDoc({ name: '', doc_type: '', status: '', doc_date: '' })
       setDocFile(null)
       setUpOpen(false)
@@ -187,9 +197,7 @@ export function FsPanel({ companyId, section }: { companyId: string; section: 'f
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-semibold tracking-tight">
-          {isDocs ? 'Документы' : 'Файлы моделей'}
-        </h2>
+        <h2 className="text-xl font-semibold tracking-tight">{sectionTitle}</h2>
         <div className="ml-auto flex gap-2">
           <button
             type="button"

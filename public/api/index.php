@@ -632,7 +632,24 @@ function require_area_access(array $cu, string $companyId, string $area, array $
     return $company;
 }
 
-const FS_SECTIONS = ['files', 'documents'];
+const FS_SECTIONS = ['files', 'documents', 'documentation'];
+
+/* Доступ к хранилищу: разделы среды — по правам; документация объекта — по участию компании в объекте */
+function require_fs_access(array $cu, array $companiesFile, string $cid, string $section, string $pid): void {
+    if ($section === 'documentation') {
+        require_company_access($cu, $cid, $companiesFile);
+        if ($pid === '') respond(400, ['error' => 'Не указан объект']);
+        if (cloud_is_support_user($cu, $companiesFile)) return;
+        global $CLOUD_PROJECTS_FILE;
+        $p = project_by_id(read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]), $pid);
+        foreach ($p['companies'] ?? [] as $m) {
+            if (($m['company_id'] ?? '') === $cid) return;
+        }
+        respond(403, ['error' => 'Компания не является участником объекта']);
+        return;
+    }
+    require_area_access($cu, $cid, $section, $companiesFile);
+}
 const DOC_STATUSES = ['Черновик', 'На подписании', 'Подписан', 'Действует', 'Закрыто', 'Отменён'];
 
 function fs_public(array $it): array {
@@ -1986,13 +2003,15 @@ switch ($action) {
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
         $cid = (string)($_GET['company_id'] ?? '');
         $section = (string)($_GET['section'] ?? '');
+        $pid = (string)($_GET['project_id'] ?? '');
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
-        require_area_access($cu, $cid, $section, $companiesFile);
+        require_fs_access($cu, $companiesFile, $cid, $section, $pid);
         $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
         $out = [];
         foreach ($fs['items'] as $it) {
-            if (($it['company_id'] ?? '') === $cid && ($it['section'] ?? '') === $section) {
+            if (($it['company_id'] ?? '') === $cid && ($it['section'] ?? '') === $section
+                && (string)($it['project_id'] ?? '') === $pid) {
                 $out[] = fs_public($it);
             }
         }
@@ -2008,16 +2027,18 @@ switch ($action) {
         $cid = (string)($in['company_id'] ?? '');
         $section = (string)($in['section'] ?? '');
         $parent = (string)($in['parent'] ?? '');
+        $pid = (string)($in['project_id'] ?? '');
         $name = trim((string)($in['name'] ?? ''));
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
         if ($name === '' || mb_strlen($name) > 120) respond(400, ['error' => 'Некорректное имя папки']);
         if (str_contains($name, '/') || str_contains($name, '\\')) respond(400, ['error' => 'Недопустимые символы в имени']);
-        require_area_access($cu, $cid, $section, $companiesFile);
-        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $name, $cu) {
+        require_fs_access($cu, $companiesFile, $cid, $section, $pid);
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $cu) {
             if ($parent !== '') {
                 $p = fs_find($s, $parent);
-                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section) {
+                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section
+                    || (string)($p['project_id'] ?? '') !== $pid) {
                     return ['__err' => 'Папка не найдена'];
                 }
             }
@@ -2025,6 +2046,7 @@ switch ($action) {
                 'id' => bin2hex(random_bytes(8)),
                 'company_id' => $cid,
                 'section' => $section,
+                'project_id' => $pid,
                 'kind' => 'folder',
                 'parent' => $parent,
                 'name' => $name,
@@ -2047,9 +2069,10 @@ switch ($action) {
         $cid = (string)($_POST['company_id'] ?? '');
         $section = (string)($_POST['section'] ?? '');
         $parent = (string)($_POST['parent'] ?? '');
+        $pid = (string)($_POST['project_id'] ?? '');
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
-        require_area_access($cu, $cid, $section, $companiesFile);
+        require_fs_access($cu, $companiesFile, $cid, $section, $pid);
         if (!isset($_FILES['file']) || $_FILES['file']['error'] !== UPLOAD_ERR_OK) {
             respond(400, ['error' => 'Файл не загружен']);
         }
@@ -2072,10 +2095,11 @@ switch ($action) {
         }
         $mime = (string)($f['type'] ?? '');
         if (!preg_match('#^(audio|video|image)/[a-z0-9.+-]+$|^application/pdf$#i', $mime)) $mime = '';
-        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $name, $docType, $status, $docDate, $stored, $origName, $f, $mime, $cu) {
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $docType, $status, $docDate, $stored, $origName, $f, $mime, $cu) {
             if ($parent !== '') {
                 $p = fs_find($s, $parent);
-                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section) {
+                if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section
+                    || (string)($p['project_id'] ?? '') !== $pid) {
                     return ['__err' => 'Папка не найдена'];
                 }
             }
@@ -2083,6 +2107,7 @@ switch ($action) {
                 'id' => bin2hex(random_bytes(8)),
                 'company_id' => $cid,
                 'section' => $section,
+                'project_id' => $pid,
                 'kind' => 'file',
                 'parent' => $parent,
                 'name' => $name,
@@ -2114,7 +2139,7 @@ switch ($action) {
         $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
         $cur = fs_find($fs, $id);
         if (!$cur) respond(404, ['error' => 'Элемент не найден']);
-        require_area_access($cu, $cur['company_id'], $cur['section'], $companiesFile);
+        require_fs_access($cu, $companiesFile, $cur['company_id'], $cur['section'], (string)($cur['project_id'] ?? ''));
         $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($id, $in) {
             foreach ($s['items'] as &$it) {
                 if ($it['id'] !== $id) continue;
@@ -2150,7 +2175,7 @@ switch ($action) {
         $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
         $cur = fs_find($fs, $id);
         if (!$cur) respond(404, ['error' => 'Элемент не найден']);
-        require_area_access($cu, $cur['company_id'], $cur['section'], $companiesFile);
+        require_fs_access($cu, $companiesFile, $cur['company_id'], $cur['section'], (string)($cur['project_id'] ?? ''));
         $removed = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($id) {
             $drop = [$id => true];
             $grown = true;

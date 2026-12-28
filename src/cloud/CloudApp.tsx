@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BarChart3,
+  BookOpen,
   Briefcase,
   Building2,
   Cloud,
@@ -47,6 +48,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
+  { id: 'documentation', title: 'Документация', icon: BookOpen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
 ]
 
@@ -210,7 +212,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
 
   /* среда открытого объекта — инструменты по роли компании в объекте */
   if (open) {
-    const tabs = AREAS.filter((a) => (open.my_areas ?? []).includes(a.id))
+    const tabs = AREAS.filter(
+      (a) => (open.my_areas ?? []).includes(a.id) || a.id === 'documentation',
+    )
     /* во вкладке объекта «Исполнительные схемы» — список схем с просмотром,
        а не редактор; название вкладки отличается от раздела среды */
     const tabTitle = (id: string) => (id === 'schemes' ? 'Исполнительные схемы' : '')
@@ -281,6 +285,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'analytics' ? (
               /* аналитика только по этому объекту */
               <AnalyticsView projects={[open]} stages={stages} single />
+            ) : cur === 'documentation' ? (
+              /* документация этого объекта */
+              <FsPanel companyId={companyId ?? ''} section="documentation" projectId={open.id} />
             ) : (
               cur && <AreaPanel id={cur} companyId={companyId} />
             )}
