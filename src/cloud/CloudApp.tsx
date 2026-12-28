@@ -43,6 +43,7 @@ import { ProjectsPanel } from './ProjectsPanel'
 import { SchemeList } from './SchemeList'
 import { FsPanel } from './FsPanel'
 import { ObjPanel } from './ObjPanel'
+import { JournalPanel } from './JournalPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -300,13 +301,12 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'documentation' ? (
               /* документация этого объекта */
               <FsPanel companyId={companyId ?? ''} section="documentation" projectId={open.id} />
-            ) : cur === 'vor' || cur === 'vom' || cur === 'journals' || cur === 'stock' ? (
-              /* ведомости/журналы/склад этого объекта */
-              <ObjPanel
-                companyId={companyId ?? ''}
-                projectId={open.id}
-                kind={cur === 'journals' ? 'journal' : cur}
-              />
+            ) : cur === 'journals' ? (
+              /* журналы работ этого объекта: ОЖР + спецжурналы */
+              <JournalPanel companyId={companyId ?? ''} projectId={open.id} />
+            ) : cur === 'vor' || cur === 'vom' || cur === 'stock' ? (
+              /* ведомости/склад этого объекта */
+              <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind={cur} />
             ) : (
               cur && <AreaPanel id={cur} companyId={companyId} />
             )}

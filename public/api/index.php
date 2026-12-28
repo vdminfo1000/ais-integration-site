@@ -677,7 +677,7 @@ function fs_public(array $it): array {
 }
 
 const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock'];
-const STOCK_STATES = ['delivered', 'planned'];
+const STOCK_STATES = ['delivered', 'planned', 'spec_head'];
 
 function obj_public(array $r): array {
     return [
