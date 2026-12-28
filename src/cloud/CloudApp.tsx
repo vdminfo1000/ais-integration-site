@@ -46,14 +46,6 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'schemes', title: 'Исполнительные схемы', icon: DraftingCompass },
 ]
 
-const ROLE_TITLES: Record<string, string> = {
-  govern: 'Гос. заказчик',
-  developer: 'Девелопер/Застройщик',
-  designer: 'Проектировщик',
-  contractor: 'Подрядчик',
-  control: 'Стройконтроль',
-}
-
 type Page =
   | { kind: 'area'; id: string }
   | { kind: 'password' }
@@ -848,18 +840,6 @@ export function CloudApp() {
                     </option>
                   ))}
                 </select>
-              )}
-              {(activeCompany?.roles ?? []).length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-1">
-                  {activeCompany!.roles.map((r) => (
-                    <span
-                      key={r}
-                      className="rounded-full bg-black/5 px-2 py-0.5 text-[10px] font-medium text-[#6E6E73]"
-                    >
-                      {ROLE_TITLES[r] ?? r}
-                    </span>
-                  ))}
-                </div>
               )}
             </div>
           ))}
