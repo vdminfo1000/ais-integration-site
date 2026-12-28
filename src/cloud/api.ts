@@ -14,6 +14,27 @@ export interface CloudUser {
   position?: string
   areas: string[]
   companies: CloudCompany[]
+  /* сотрудник компании-администратора облака (техподдержка) */
+  support?: boolean
+}
+
+export interface SupportMember {
+  id: string
+  login: string
+  name: string
+  position?: string
+  /* разделы, доступные пользователю в среде выбранной компании */
+  areas: string[]
+}
+
+export async function cloudSupportCompanies() {
+  return request<{ companies: CloudCompany[] }>('cloud_support_companies')
+}
+
+export async function cloudSupportUsers(companyId: string) {
+  return request<{ users: SupportMember[] }>(
+    `cloud_support_users&company_id=${encodeURIComponent(companyId)}`,
+  )
 }
 
 let csrfToken = ''

@@ -32,6 +32,7 @@ export interface CloudUserInfo {
   login: string
   name: string
   companies: { id: string; name: string; roles: string[] }[]
+  support?: boolean
 }
 
 export async function cloudMe(): Promise<CloudUserInfo> {

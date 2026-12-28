@@ -43,6 +43,7 @@ interface CompanyForm {
   inn: string
   name: string
   roles: string[]
+  admin: boolean
 }
 
 const emptyUser: UserForm = {
@@ -55,7 +56,7 @@ const emptyUser: UserForm = {
   companies: [],
 }
 
-const emptyCompany: CompanyForm = { id: '', inn: '', name: '', roles: [] }
+const emptyCompany: CompanyForm = { id: '', inn: '', name: '', roles: [], admin: false }
 
 function matches(c: CloudCompany, q: string): boolean {
   const s = q.trim().toLowerCase()
@@ -313,6 +314,7 @@ export function CloudPanel() {
         inn: companyForm.inn.trim(),
         name: companyForm.name.trim(),
         roles: companyForm.roles,
+        admin: companyForm.admin,
       })
       setMsg({
         ok: true,
@@ -550,6 +552,11 @@ export function CloudPanel() {
               {users.filter((u) => u.companies.some((x) => x.id === pickedCompany.id)).length}
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
+              {pickedCompany.admin && (
+                <span className="inline-flex items-center rounded-full bg-[#FF9F0A]/15 px-2.5 py-1 text-[11px] font-medium text-[#B07600]">
+                  Администратор облака
+                </span>
+              )}
               {(pickedCompany.roles ?? []).length === 0 && (
                 <span className="text-xs text-[#86868B]">Роли не назначены — все инструменты</span>
               )}
@@ -573,6 +580,7 @@ export function CloudPanel() {
                   inn: pickedCompany.inn,
                   name: pickedCompany.name,
                   roles: pickedCompany.roles ?? [],
+                  admin: pickedCompany.admin ?? false,
                 })
                 setMsg(null)
               }}
@@ -659,6 +667,22 @@ export function CloudPanel() {
             ))}
           </div>
         </div>
+
+        <label className="mt-5 flex cursor-pointer items-start gap-2.5 rounded-xl border border-black/10 px-3.5 py-3 transition-colors hover:bg-black/[0.02]">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4 accent-[#FF9F0A]"
+            checked={companyForm.admin}
+            onChange={(e) => setCompanyForm((f) => ({ ...f, admin: e.target.checked }))}
+          />
+          <span>
+            <span className="block text-sm font-medium">Администратор облака (техподдержка)</span>
+            <span className="mt-0.5 block text-[11px] leading-snug text-[#86868B]">
+              Сотрудники этой компании получают вкладку «Техподдержка» и могут открывать
+              рабочие среды любых компаний и их пользователей
+            </span>
+          </span>
+        </label>
 
         <div className="mt-6 flex items-center gap-3">
           <button

@@ -113,6 +113,8 @@ export interface CloudCompany {
   name: string
   roles: string[]
   areas?: string[]
+  /* администратор облака (техподдержка) */
+  admin?: boolean
 }
 
 export interface CloudUser {
@@ -163,6 +165,7 @@ export interface CloudCompanyPayload {
   inn: string
   name: string
   roles: string[]
+  admin?: boolean
 }
 
 export async function apiSaveCloudCompany(payload: CloudCompanyPayload) {

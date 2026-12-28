@@ -269,11 +269,12 @@ export function SchemeApp() {
     cloudMe()
       .then((u) => {
         const c = u.companies.find((x) => x.id === cid)
-        if (!c || !(c.roles ?? []).includes('contractor')) {
+        /* техподдержка (админ облака) открывает среду любой компании */
+        if (!u.support && (!c || !(c.roles ?? []).includes('contractor'))) {
           setAuthState('denied')
           return
         }
-        setCompanyName(c.name)
+        setCompanyName(c ? c.name : 'Среда компании')
         setStore(cloudStore(cid))
         setAuthState('cloud')
       })

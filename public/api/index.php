@@ -206,6 +206,21 @@ function company_role_areas(array $company): array {
     return array_values(array_unique($out));
 }
 
+/* Компания-администратор облака (техподдержка): флаг admin или компания АИС ИНТЕГРАЦИЯ */
+function cloud_is_support_company(array $c): bool {
+    if (!empty($c['admin'])) return true;
+    return mb_strpos(mb_strtoupper((string)($c['name'] ?? '')), 'АИС ИНТЕГРАЦИЯ') !== false;
+}
+
+/* Пользователь состоит в компании-администраторе облака */
+function cloud_is_support_user(array $cu, array $companiesFile): bool {
+    $mine = $cu['companies'] ?? [];
+    foreach ($companiesFile['companies'] as $c) {
+        if (in_array($c['id'], $mine, true) && cloud_is_support_company($c)) return true;
+    }
+    return false;
+}
+
 function public_cloud_user(array $u, array $companiesFile): array {
     $byId = [];
     foreach ($companiesFile['companies'] as $c) {
@@ -232,6 +247,7 @@ function public_cloud_user(array $u, array $companiesFile): array {
         'position' => $u['position'] ?? '',
         'areas' => $userAreas,
         'companies' => $companies,
+        'support' => cloud_is_support_user($u, $companiesFile),
     ];
 }
 
@@ -277,7 +293,7 @@ function require_company_access(array $cu, string $companyId, array $companiesFi
         if ($c['id'] === $companyId) { $ok = true; break; }
     }
     if (!$ok) respond(404, ['error' => 'Компания не найдена']);
-    if (!in_array($companyId, $cu['companies'] ?? [], true)) {
+    if (!in_array($companyId, $cu['companies'] ?? [], true) && !cloud_is_support_user($cu, $companiesFile)) {
         respond(403, ['error' => 'Нет доступа к среде этой компании']);
     }
 }
@@ -289,7 +305,9 @@ function require_scheme_access(array $cu, string $companyId, array $companiesFil
     foreach ($companiesFile['companies'] as $c) {
         if ($c['id'] === $companyId) { $company = $c; break; }
     }
-    $eff = array_intersect($cu['areas'] ?? [], company_role_areas($company));
+    $eff = cloud_is_support_user($cu, $companiesFile)
+        ? company_role_areas($company)
+        : array_intersect($cu['areas'] ?? [], company_role_areas($company));
     if (!in_array('schemes', $eff, true)) {
         respond(403, ['error' => 'Модуль исполнительных схем доступен компаниям с ролью «Подрядчик»']);
     }
@@ -631,6 +649,7 @@ switch ($action) {
                     'inn' => $c['inn'],
                     'name' => $c['name'],
                     'roles' => array_values(array_intersect($c['roles'] ?? [], COMPANY_ROLES)),
+                    'admin' => cloud_is_support_company($c),
                 ],
                 $companiesFile['companies']
             ),
@@ -727,6 +746,7 @@ switch ($action) {
             is_array($in['roles'] ?? null) ? $in['roles'] : [],
             COMPANY_ROLES
         ));
+        $admin = !empty($in['admin']);
 
         if (!valid_inn($inn)) {
             respond(400, ['error' => 'ИНН: 10 или 12 цифр']);
@@ -748,6 +768,7 @@ switch ($action) {
                 'inn' => $inn,
                 'name' => $name,
                 'roles' => $roles,
+                'admin' => $admin,
                 'created' => time(),
             ];
         } else {
@@ -764,6 +785,7 @@ switch ($action) {
             $companies[$idx]['inn'] = $inn;
             $companies[$idx]['name'] = $name;
             $companies[$idx]['roles'] = $roles;
+            $companies[$idx]['admin'] = $admin;
         }
         if (!write_json($CLOUD_COMPANIES_FILE, $companiesFile)) {
             respond(500, ['error' => 'Не удалось сохранить']);
@@ -813,6 +835,58 @@ switch ($action) {
             respond(500, ['error' => 'Не удалось сохранить']);
         }
         respond(200, ['ok' => true]);
+
+    /* ---------------- техподдержка (админ облака) ---------------- */
+
+    /* все компании облака — только для сотрудников компании-администратора */
+    case 'cloud_support_companies':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        respond(200, [
+            'companies' => array_map(
+                fn($c) => [
+                    'id' => $c['id'],
+                    'inn' => $c['inn'],
+                    'name' => $c['name'],
+                    'roles' => array_values(array_intersect($c['roles'] ?? [], COMPANY_ROLES)),
+                    'areas' => company_role_areas($c),
+                ],
+                $companiesFile['companies']
+            ),
+        ]);
+
+    /* участники указанной компании с их эффективными разделами в её среде */
+    case 'cloud_support_users':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        if (!cloud_is_support_user($cu, $companiesFile)) {
+            respond(403, ['error' => 'Доступ только для технической поддержки']);
+        }
+        $cid = (string)($_GET['company_id'] ?? '');
+        $company = null;
+        foreach ($companiesFile['companies'] as $c) {
+            if ($c['id'] === $cid) { $company = $c; break; }
+        }
+        if (!$company) respond(404, ['error' => 'Компания не найдена']);
+        $ca = company_role_areas($company);
+        $users = [];
+        foreach ($cloudFile['users'] as $u) {
+            if (!in_array($cid, $u['companies'] ?? [], true)) continue;
+            $users[] = [
+                'id' => $u['id'],
+                'login' => $u['login'],
+                'name' => $u['name'] ?? $u['login'],
+                'position' => $u['position'] ?? '',
+                /* разделы, доступные пользователю в среде этой компании */
+                'areas' => array_values(array_intersect($u['areas'] ?? [], $ca)),
+            ];
+        }
+        respond(200, ['users' => $users]);
 
     /* ---------------- мессенджер ---------------- */
 

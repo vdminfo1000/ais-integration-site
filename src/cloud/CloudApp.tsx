@@ -6,6 +6,7 @@ import {
   DraftingCompass,
   FileText,
   FolderOpen,
+  Headset,
   KeyRound,
   LogOut,
   MessageSquare,
@@ -17,8 +18,11 @@ import {
   cloudLogin,
   cloudLogout,
   cloudMe,
+  cloudSupportCompanies,
+  cloudSupportUsers,
   type CloudCompany,
   type CloudUser,
+  type SupportMember,
 } from './api'
 import { Messenger } from './Messenger'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
@@ -42,7 +46,14 @@ const ROLE_TITLES: Record<string, string> = {
   control: 'Стройконтроль',
 }
 
-type Page = { kind: 'area'; id: string } | { kind: 'password' }
+type Page = { kind: 'area'; id: string } | { kind: 'password' } | { kind: 'support' }
+
+/* контекст техподдержки: чужая среда компании или конкретного пользователя */
+interface SupportCtx {
+  company: CloudCompany
+  userName?: string
+  areas: string[]
+}
 
 function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   const [login, setLogin] = useState('')
@@ -373,9 +384,128 @@ function PasswordPanel() {
   )
 }
 
+/* ---------- панель техподдержки: выбор чужой среды ---------- */
+
+function SupportPanel({
+  ctx,
+  onEnter,
+  onExit,
+}: {
+  ctx: SupportCtx | null
+  onEnter: (ctx: SupportCtx) => void
+  onExit: () => void
+}) {
+  const [companies, setCompanies] = useState<CloudCompany[] | null>(null)
+  const [members, setMembers] = useState<SupportMember[]>([])
+  const [cid, setCid] = useState(ctx?.company.id ?? '')
+  const [uid, setUid] = useState('')
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    cloudSupportCompanies()
+      .then((r) => setCompanies(r.companies))
+      .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
+  }, [])
+
+  useEffect(() => {
+    if (!cid) {
+      setMembers([])
+      return
+    }
+    cloudSupportUsers(cid)
+      .then((r) => setMembers(r.users))
+      .catch(() => setMembers([]))
+    setUid('')
+  }, [cid])
+
+  const company = companies?.find((c) => c.id === cid)
+  const member = members.find((m) => m.id === uid)
+
+  return (
+    <div className="max-w-lg">
+      <h2 className="mb-2 text-xl font-semibold tracking-tight">Техническая поддержка</h2>
+      <p className="mb-5 text-sm text-[#6E6E73]">
+        Выберите компанию — откроется общая среда компании и её модули. Если дополнительно
+        указать пользователя — откроется рабочая среда этого сотрудника.
+      </p>
+      {ctx && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#FF9F0A]/30 bg-[#FF9F0A]/8 px-4 py-3 text-sm">
+          <Headset className="h-4 w-4 shrink-0 text-[#B07600]" />
+          <span>
+            Открыта среда: <b>{ctx.company.name}</b>
+            {ctx.userName ? ` · ${ctx.userName}` : ' (общая)'}
+          </span>
+          <button
+            type="button"
+            onClick={onExit}
+            className="ml-auto rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
+          >
+            Завершить сеанс
+          </button>
+        </div>
+      )}
+      {err && <div className="mb-4 rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">{err}</div>}
+      <div className="space-y-4 rounded-2xl border border-black/10 bg-white p-6">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">Компания</span>
+          <select
+            className={inputCls}
+            value={cid}
+            onChange={(e) => setCid(e.target.value)}
+          >
+            <option value="">— выберите компанию —</option>
+            {(companies ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} (ИНН {c.inn})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-medium text-[#6E6E73]">
+            Пользователь компании (необязательно)
+          </span>
+          <select
+            className={inputCls}
+            value={uid}
+            onChange={(e) => setUid(e.target.value)}
+            disabled={!cid}
+          >
+            <option value="">— Общая среда компании —</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.login})
+              </option>
+            ))}
+          </select>
+        </label>
+        {company && (
+          <div className="text-xs text-[#86868B]">
+            {member
+              ? `Среда пользователя «${member.name}»: ${member.areas.length} разделов`
+              : `Общая среда «${company.name}»: ${company.areas?.length ?? 0} разделов и подключённые модули`}
+          </div>
+        )}
+        <button
+          type="button"
+          disabled={!company}
+          onClick={() => {
+            if (!company) return
+            onEnter({ company, userName: member?.name, areas: member ? member.areas : (company.areas ?? []) })
+          }}
+          className="gloss-btn-primary rounded-xl px-6 py-2.5 text-sm font-medium disabled:opacity-40"
+        >
+          Открыть среду
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function CloudApp() {
   const [user, setUser] = useState<CloudUser | null>(null)
   const [page, setPage] = useState<Page | null>(null)
+  const [supportCtx, setSupportCtx] = useState<SupportCtx | null>(null)
   const [booting, setBooting] = useState(true)
   const [mobileNav, setMobileNav] = useState(false)
   const [companyId, setCompanyId] = useState('')
@@ -396,11 +526,15 @@ export function CloudApp() {
   const activeCompany =
     user?.companies.find((c) => c.id === companyId) ?? user?.companies[0] ?? null
 
-  /* разделы активной среды: права пользователя ∩ инструменты ролей компании */
+  /* действующая среда: своя либо открытая техподдержкой */
+  const effCompany: CloudCompany | null = supportCtx?.company ?? activeCompany
+
+  /* разделы активной среды: права пользователя ∩ инструменты ролей компании;
+     в режиме техподдержки — инструменты выбранной среды */
   const allowedAreas = useMemo(() => {
-    const set = activeCompany?.areas ?? user?.areas ?? []
+    const set = supportCtx ? supportCtx.areas : (activeCompany?.areas ?? user?.areas ?? [])
     return AREAS.filter((a) => set.includes(a.id))
-  }, [user, activeCompany])
+  }, [user, activeCompany, supportCtx])
 
   const currentPage: Page | null =
     page && (page.kind !== 'area' || allowedAreas.some((a) => a.id === page.id))
@@ -476,6 +610,24 @@ export function CloudApp() {
         <KeyRound className="h-4 w-4" />
         Сменить пароль
       </button>
+      {user.support && (
+        <>
+          <div className="px-1.5 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
+            Сервис
+          </div>
+          <button
+            type="button"
+            className={navBtn(currentPage?.kind === 'support')}
+            onClick={() => {
+              setPage({ kind: 'support' })
+              setMobileNav(false)
+            }}
+          >
+            <Headset className="h-4 w-4" />
+            Техподдержка
+          </button>
+        </>
+      )}
     </>
   )
 
@@ -490,7 +642,18 @@ export function CloudApp() {
               <div className="text-xs text-[#86868B]">{user.name}</div>
             </div>
           </div>
-          {user.companies.length > 0 && (
+          {supportCtx ? (
+            <div className="mt-3">
+              <div className="mb-1 text-[11px] font-medium text-[#86868B]">Среда техподдержки</div>
+              <div className="rounded-lg bg-[#FF9F0A]/10 px-3 py-2 text-xs font-medium text-[#B07600]">
+                {supportCtx.company.name}
+                {supportCtx.userName && (
+                  <div className="mt-0.5 text-[10px] text-[#86868B]">{supportCtx.userName}</div>
+                )}
+              </div>
+            </div>
+          ) : (
+          user.companies.length > 0 && (
             <div className="mt-3">
               <div className="mb-1 text-[11px] font-medium text-[#86868B]">Среда компании</div>
               {user.companies.length === 1 ? (
@@ -526,7 +689,7 @@ export function CloudApp() {
                 </div>
               )}
             </div>
-          )}
+          ))}
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">{nav}</nav>
         <div className="border-t border-black/10 p-3">
@@ -558,8 +721,10 @@ export function CloudApp() {
             <img src="/logo.png" alt="" className="h-6 w-auto" />
             <div>
               <div className="text-sm font-semibold">{user.name}</div>
-              {activeCompany && (
-                <div className="text-[11px] text-[#86868B]">{activeCompany.name}</div>
+              {effCompany && (
+                <div className="text-[11px] text-[#86868B]">
+                  {supportCtx ? 'ТП: ' : ''}{effCompany.name}
+                </div>
               )}
             </div>
           </div>
@@ -589,8 +754,41 @@ export function CloudApp() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-10">
-          {currentPage?.kind === 'area' ? (
-            <AreaPanel id={currentPage.id} companyId={activeCompany?.id ?? null} />
+          {currentPage?.kind === 'support' ? (
+            <SupportPanel
+              ctx={supportCtx}
+              onEnter={(c) => {
+                setSupportCtx(c)
+                setPage(null)
+              }}
+              onExit={() => {
+                setSupportCtx(null)
+                setPage(null)
+              }}
+            />
+          ) : currentPage?.kind === 'area' ? (
+            <>
+              {supportCtx && (
+                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-[#FF9F0A]/30 bg-[#FF9F0A]/8 px-4 py-2.5 text-sm">
+                  <Headset className="h-4 w-4 shrink-0 text-[#B07600]" />
+                  <span>
+                    Режим техподдержки: <b>{supportCtx.company.name}</b>
+                    {supportCtx.userName ? ` · ${supportCtx.userName}` : ' · общая среда компании'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSupportCtx(null)
+                      setPage(null)
+                    }}
+                    className="ml-auto rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
+                  >
+                    Завершить сеанс
+                  </button>
+                </div>
+              )}
+              <AreaPanel id={currentPage.id} companyId={effCompany?.id ?? null} />
+            </>
           ) : (
             <PasswordPanel />
           )}
@@ -599,7 +797,7 @@ export function CloudApp() {
       {chatOpen && (
         <ChatWindow
           user={user}
-          company={activeCompany}
+          company={effCompany}
           onClose={() => setChatOpen(false)}
           min={chatMin}
           onToggleMin={() => setChatMin((v) => !v)}
