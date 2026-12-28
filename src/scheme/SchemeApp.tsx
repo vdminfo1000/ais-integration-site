@@ -13,6 +13,8 @@ import {
   Hexagon,
   Layers,
   Magnet,
+  Maximize2,
+  Minimize2,
   Minus,
   MousePointer2,
   Move,
@@ -126,6 +128,19 @@ export function SchemeApp() {
   const [companyName, setCompanyName] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const layerInputRef = useRef<HTMLInputElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const [isFs, setIsFs] = useState(false)
+
+  useEffect(() => {
+    const onFs = () => setIsFs(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  const toggleFs = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void rootRef.current?.requestFullscreen().catch(() => {})
+  }
 
   /* -------- история (undo/redo) -------- */
   const pastRef = useRef<Snapshot[]>([])
@@ -556,7 +571,7 @@ export function SchemeApp() {
     }`
 
   return (
-    <div className="flex h-screen min-h-0 flex-col bg-[#F5F5F7]">
+    <div ref={rootRef} className="flex h-screen min-h-0 flex-col bg-[#F5F5F7]">
       {/* верхняя панель */}
       <header className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-2.5">
         <DraftingCompass className="h-5 w-5 shrink-0 text-[#0071E3]" />
@@ -599,6 +614,14 @@ export function SchemeApp() {
         >
           <Save className="h-3.5 w-3.5" />
           Сохранить
+        </button>
+        <button
+          type="button"
+          onClick={toggleFs}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-black/8"
+          title={isFs ? 'Выйти из полноэкранного режима (Esc)' : 'На весь экран'}
+        >
+          {isFs ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
         </button>
       </header>
 

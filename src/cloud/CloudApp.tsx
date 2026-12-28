@@ -157,6 +157,7 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
           <iframe
             src={`/scheme/?company_id=${encodeURIComponent(companyId)}`}
             title="Модуль исполнительных схем"
+            allow="fullscreen"
             className="min-h-[70vh] w-full flex-1 rounded-2xl border border-black/10 bg-white"
           />
         ) : (
