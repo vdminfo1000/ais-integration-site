@@ -20,6 +20,10 @@ import {
   Minus,
   MousePointer2,
   Move,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Redo2,
   RotateCw,
@@ -135,6 +139,8 @@ export function SchemeApp() {
   const [fitSignal, setFitSignal] = useState(0)
   const [expandedLayer, setExpandedLayer] = useState<string | null>(null)
   const [zoomTarget, setZoomTarget] = useState<{ min: Pt; max: Pt; n: number } | null>(null)
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [rightOpen, setRightOpen] = useState(true)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [store, setStore] = useState<SchemeStore | null>(null)
@@ -665,13 +671,26 @@ export function SchemeApp() {
 
       <div className="flex min-h-0 flex-1">
         {/* левая колонка: схемы + слои */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-black/10 bg-white lg:flex">
+        {!leftOpen && (
+          <aside className="hidden w-8 shrink-0 flex-col items-center gap-1 border-r border-black/10 bg-white py-2 lg:flex">
+            <button type="button" onClick={() => setLeftOpen(true)} className="rounded-lg p-1.5 transition-colors hover:bg-black/8" title="Развернуть панель схем и слоёв">
+              <PanelLeftOpen className="h-4 w-4 text-[#6E6E73]" />
+            </button>
+            <Layers className="mt-1 h-3.5 w-3.5 text-[#C4C4C7]" />
+          </aside>
+        )}
+        <aside className={`${leftOpen ? 'hidden lg:flex' : 'hidden'} w-60 shrink-0 flex-col border-r border-black/10 bg-white`}>
           <div className="border-b border-black/10 p-3">
             <div className="mb-2 flex items-center justify-between">
               <div className="text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">Схемы</div>
-              <button type="button" onClick={newScheme} className="rounded-md bg-black/5 p-1 transition-colors hover:bg-black/10" title="Новая схема">
-                <FilePlus2 className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex items-center gap-0.5">
+                <button type="button" onClick={newScheme} className="rounded-md bg-black/5 p-1 transition-colors hover:bg-black/10" title="Новая схема">
+                  <FilePlus2 className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => setLeftOpen(false)} className="rounded-md p-1 transition-colors hover:bg-black/8" title="Свернуть панель">
+                  <PanelLeftClose className="h-3.5 w-3.5 text-[#86868B]" />
+                </button>
+              </div>
             </div>
             <div className="max-h-40 space-y-1 overflow-y-auto">
               {schemes.length === 0 && <div className="text-[11px] text-[#86868B]">Сохранённых схем нет</div>}
@@ -860,7 +879,19 @@ export function SchemeApp() {
         </div>
 
         {/* правая колонка: свойства + штамп + объёмы/материалы */}
-        <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-black/10 bg-white p-3 lg:block">
+        {!rightOpen && (
+          <aside className="hidden w-8 shrink-0 flex-col items-center gap-1 border-l border-black/10 bg-white py-2 lg:flex">
+            <button type="button" onClick={() => setRightOpen(true)} className="rounded-lg p-1.5 transition-colors hover:bg-black/8" title="Развернуть панель свойств">
+              <PanelRightOpen className="h-4 w-4 text-[#6E6E73]" />
+            </button>
+          </aside>
+        )}
+        <aside className={`${rightOpen ? 'hidden lg:block' : 'hidden'} w-72 shrink-0 overflow-y-auto border-l border-black/10 bg-white p-3`}>
+          <div className="mb-2 flex justify-end">
+            <button type="button" onClick={() => setRightOpen(false)} className="rounded-md p-1 transition-colors hover:bg-black/8" title="Свернуть панель">
+              <PanelRightClose className="h-3.5 w-3.5 text-[#86868B]" />
+            </button>
+          </div>
           {selEntity && (
             <div className="mb-5">
               <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Свойства объекта</div>
