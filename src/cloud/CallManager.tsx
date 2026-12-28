@@ -76,6 +76,7 @@ export const CallManager = forwardRef<
     const callerIdRef = useRef('')
     const localVideoRef = useRef<HTMLVideoElement>(null)
     const seenCalls = useRef(new Set<string>())
+    const supportTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     phaseRef.current = phase
     callIdRef.current = callId
@@ -182,6 +183,10 @@ export const CallManager = forwardRef<
             call_id: callIdRef.current,
           }).catch(() => {})
         }
+        if (supportTimer.current) {
+          clearTimeout(supportTimer.current)
+          supportTimer.current = null
+        }
         for (const [uid] of peers.current) removePeer(uid)
         peers.current.clear()
         localStream.current?.getTracks().forEach((t) => t.stop())
@@ -229,6 +234,15 @@ export const CallManager = forwardRef<
         setPhase('active')
         setRemotes([])
         await cloudSignal(cid, 'call-start', { call_id: id, mode: m }, to).catch(() => {})
+        /* звонок в техподдержку: если никто не ответил за 45 сек — завершаем */
+        if (to === 'support') {
+          supportTimer.current = setTimeout(() => {
+            if (peers.current.size === 0 && phaseRef.current === 'active') {
+              setError('Техподдержка сейчас не в сети — обращение записано в чат «Техподдержка»')
+              void endCall(false)
+            }
+          }, 45000)
+        }
       },
       [acquireMedia],
     )
@@ -278,7 +292,7 @@ export const CallManager = forwardRef<
             setCallerName(sig.from_name)
             setMode((p.mode as 'audio' | 'video') ?? 'video')
             const comp = user.companies.find((c) => c.id === sig.company_id)
-            setCompanyName(comp?.name ?? '')
+            setCompanyName(comp?.name ?? (user.support ? 'Техподдержка' : ''))
             setPhase('incoming')
             break
           }

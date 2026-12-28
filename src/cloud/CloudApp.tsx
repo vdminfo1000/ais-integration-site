@@ -19,6 +19,7 @@ import {
   cloudLogout,
   cloudMe,
   cloudSupportCompanies,
+  cloudSupportOnline,
   cloudSupportUsers,
   type CloudCompany,
   type CloudUser,
@@ -553,6 +554,16 @@ export function CloudApp() {
 
   if (!user) return <LoginForm onLogin={setUser} />
 
+  /* переключатель Online — приём обращений и звонков техподдержки */
+  const toggleOnline = async () => {
+    try {
+      const r = await cloudSupportOnline(!user.online)
+      setUser({ ...user, online: r.online })
+    } catch {
+      /* сеть — состояние не меняем */
+    }
+  }
+
   const navBtn = (active: boolean) =>
     `flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
       active ? 'bg-[#0071E3] text-white' : 'text-[#1D1D1F] hover:bg-black/5'
@@ -625,6 +636,23 @@ export function CloudApp() {
           >
             <Headset className="h-4 w-4" />
             Техподдержка
+          </button>
+          <button
+            type="button"
+            onClick={() => void toggleOnline()}
+            title="Приём обращений и звонков техподдержки"
+            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+              user.online
+                ? 'bg-green-50 text-green-700 hover:bg-green-100'
+                : 'text-[#6E6E73] hover:bg-black/5'
+            }`}
+          >
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                user.online ? 'bg-green-500 shadow-[0_0_6px_rgba(52,199,89,.8)]' : 'bg-black/20'
+              }`}
+            />
+            {user.online ? 'Online · принимаю' : 'Online — выкл'}
           </button>
         </>
       )}

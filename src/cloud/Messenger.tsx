@@ -1,15 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mic, Paperclip, Send, Users, Video } from 'lucide-react'
+import { Headset, Mic, Paperclip, Phone, Send, Users, Video, X } from 'lucide-react'
 import {
   cloudMembers,
   cloudMessages,
+  cloudRemoveContact,
   cloudSendFile,
   cloudSendText,
+  cloudSupportAccept,
   type ChatMessage,
   type CloudCompany,
   type CloudMember,
   type CloudUser,
 } from './api'
+
+/* псевдо-чат «Обращения» — все заявки в техподдержку (только у сотрудников ТП) */
+const REQUESTS_PEER: CloudMember = {
+  id: '__requests__',
+  login: 'support',
+  name: 'Обращения',
+  position: 'Все заявки в техподдержку',
+  companies: [],
+}
+
+function peerApiId(peer: CloudMember | null): string {
+  if (!peer) return ''
+  return peer.id === '__requests__' ? 'support' : peer.id
+}
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -50,21 +66,27 @@ export function Messenger({
   const fileRef = useRef<HTMLInputElement>(null)
   const companyId = company?.id ?? ''
   const peerId = peer?.id ?? ''
+  const apiTo = peerApiId(peer)
+  const isRequests = apiTo === 'support'
 
   const scrollDown = useCallback(() => {
     requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ block: 'end' }))
   }, [])
 
   /* загрузка контактов — все пользователи общих сред компаний */
-  useEffect(() => {
+  const loadContacts = useCallback(() => {
     cloudMembers()
       .then((r) => setContacts(r.members.filter((m) => m.id !== r.me)))
       .catch(() => {})
   }, [])
 
-  /* polling сообщений (общий чат компании или личный диалог) */
   useEffect(() => {
-    if (!companyId && !peerId) {
+    loadContacts()
+  }, [loadContacts])
+
+  /* polling сообщений (общий чат компании, личный диалог или «Обращения») */
+  useEffect(() => {
+    if (!companyId && !apiTo) {
       setMessages([])
       return
     }
@@ -76,9 +98,13 @@ export function Messenger({
     const pump = async () => {
       if (stop) return
       try {
-        const r = await cloudMessages(companyId, afterRef.current, peerId)
+        const r = await cloudMessages(companyId, afterRef.current, apiTo)
         if (stop) return
-        if (r.messages.length > 0) {
+        if (r.full) {
+          /* «Обращения»: сервер отдаёт всю ленту — статусы меняются задним числом */
+          setMessages(r.messages)
+          scrollDown()
+        } else if (r.messages.length > 0) {
           setMessages((prev) => {
             const seen = new Set(prev.map((m) => m.seq))
             const fresh = r.messages.filter((m) => !seen.has(m.seq))
@@ -87,6 +113,8 @@ export function Messenger({
           afterRef.current = Math.max(...r.messages.map((m) => m.seq))
           scrollDown()
         }
+        /* обновляем контакты — после «Принять» появляется новый собеседник */
+        if (apiTo === 'support') loadContacts()
       } catch {
         /* повторим */
       }
@@ -97,14 +125,14 @@ export function Messenger({
       stop = true
       if (timer !== undefined) clearTimeout(timer)
     }
-  }, [companyId, peerId, scrollDown])
+  }, [companyId, apiTo, scrollDown, loadContacts])
 
   const send = async () => {
     const t = text.trim()
-    if (!t || (!companyId && !peerId)) return
+    if (!t || (!companyId && !apiTo)) return
     setSending(true)
     try {
-      await cloudSendText(companyId, t, peerId)
+      await cloudSendText(companyId, t, apiTo)
       setText('')
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Не удалось отправить')
@@ -114,16 +142,38 @@ export function Messenger({
   }
 
   const sendFile = async (f: File) => {
-    if (!companyId && !peerId) return
+    if (!companyId && !apiTo) return
     setSending(true)
     try {
-      await cloudSendFile(companyId, text.trim(), f, peerId)
+      await cloudSendFile(companyId, text.trim(), f, apiTo)
       setText('')
     } catch (e) {
       setNotice(e instanceof Error ? e.message : 'Не удалось загрузить файл')
     } finally {
       setSending(false)
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const acceptRequest = async (seq: number) => {
+    try {
+      await cloudSupportAccept(seq)
+      loadContacts()
+      /* лента обновится следующим тиком поллинга */
+      const r = await cloudMessages(companyId, 0, 'support')
+      setMessages(r.messages)
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Не удалось принять обращение')
+    }
+  }
+
+  const removeContact = async (uid: string) => {
+    try {
+      await cloudRemoveContact(uid)
+      if (peer?.id === uid) setPeer(null)
+      loadContacts()
+    } catch {
+      /* тихо */
     }
   }
 
@@ -155,20 +205,57 @@ export function Messenger({
             </div>
             <div className="mt-0.5 truncate pl-5 text-[10px] text-[#86868B]">{company.name}</div>
           </button>
-          {contacts.map((c) => (
+          {user.support && (
             <button
-              key={c.id}
               type="button"
-              onClick={() => setPeer(c)}
-              className={itemCls(peer?.id === c.id)}
+              onClick={() => setPeer(REQUESTS_PEER)}
+              className={itemCls(peer?.id === '__requests__')}
             >
-              <div className="truncate text-[13px] font-medium">{c.name}</div>
-              <div className="truncate text-[10px] text-[#86868B]">
-                {c.position || c.companies?.join(', ') || c.login}
+              <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                <Headset className="h-3.5 w-3.5 shrink-0 text-[#E8730C]" />
+                <span className="truncate">Обращения</span>
+              </div>
+              <div className="mt-0.5 truncate pl-5 text-[10px] text-[#86868B]">
+                Все заявки в техподдержку
               </div>
             </button>
-          ))}
-          {contacts.length === 0 && (
+          )}
+          {contacts.map((c) => {
+            const isRequestContact = c.companies?.includes('Обращение')
+            return (
+              <div key={c.id} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => setPeer(c)}
+                  className={itemCls(peer?.id === c.id)}
+                >
+                  <div className="flex items-center gap-1.5 truncate text-[13px] font-medium">
+                    {c.id === 'support' && (
+                      <Headset className="h-3.5 w-3.5 shrink-0 text-[#0071E3]" />
+                    )}
+                    <span className="truncate">{c.name}</span>
+                  </div>
+                  <div className="truncate text-[10px] text-[#86868B]">
+                    {c.position || c.companies?.join(', ') || c.login}
+                  </div>
+                </button>
+                {isRequestContact && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void removeContact(c.id)
+                    }}
+                    className="absolute top-1 right-1 hidden h-4 w-4 items-center justify-center rounded-full text-[#86868B] group-hover:flex hover:bg-red-50 hover:text-red-500"
+                    title="Удалить контакт"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          {contacts.length === 0 && !user.support && (
             <div className="px-2.5 py-3 text-[11px] text-[#86868B]">Нет контактов</div>
           )}
         </div>
@@ -189,22 +276,26 @@ export function Messenger({
             </div>
           </div>
           <div className="flex shrink-0 gap-1.5">
-            <button
-              type="button"
-              onClick={() => onStartCall('audio', company.id, company.name, peer?.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] transition-colors hover:bg-[#0071E3]/20"
-              title="Аудиозвонок"
-            >
-              <Mic className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onStartCall('video', company.id, company.name, peer?.id)}
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] transition-colors hover:bg-[#0071E3]/20"
-              title="Видеозвонок"
-            >
-              <Video className="h-3.5 w-3.5" />
-            </button>
+            {peer?.id !== '__requests__' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onStartCall('audio', company.id, company.name, apiTo || undefined)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] transition-colors hover:bg-[#0071E3]/20"
+                  title="Аудиозвонок"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onStartCall('video', company.id, company.name, apiTo || undefined)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0071E3]/10 text-[#0071E3] transition-colors hover:bg-[#0071E3]/20"
+                  title="Видеозвонок"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -217,22 +308,38 @@ export function Messenger({
           )}
           {messages.map((m) => {
             const own = m.from === user.id
+            /* обращение в «Обращениях»: красным — отправлено, пока все были офлайн/заняты */
+            const unhandled = isRequests && user.support && !m.accepted_by && !!m.missed
+            const isCall = m.kind === 'call'
             return (
               <div key={m.seq} className={`flex ${own ? 'justify-end' : 'justify-start'}`}>
                 <div
                   className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
-                    own ? 'bg-[#0071E3] text-white' : 'bg-white text-[#1D1D1F]'
+                    own
+                      ? 'bg-[#0071E3] text-white'
+                      : unhandled
+                        ? 'border border-red-300 bg-red-50 text-[#1D1D1F]'
+                        : 'bg-white text-[#1D1D1F]'
                   }`}
                 >
-                  {!own && (
+                  {(!own || isRequests) && (
                     <div className="mb-0.5 text-[11px] font-medium text-[#0071E3]">
                       {m.from_name}
-                      {contacts.find((x) => x.id === m.from)?.position && (
+                      {m.from_company && (
+                        <span className="font-normal text-[#86868B]"> · {m.from_company}</span>
+                      )}
+                      {!m.from_company && contacts.find((x) => x.id === m.from)?.position && (
                         <span className="font-normal text-[#86868B]">
                           {' '}
                           · {contacts.find((x) => x.id === m.from)?.position}
                         </span>
                       )}
+                    </div>
+                  )}
+                  {isCall && (
+                    <div className="mb-1 flex items-center gap-1.5 text-[12px] font-medium text-[#6E6E73]">
+                      <Phone className="h-3.5 w-3.5" />
+                      Звонок
                     </div>
                   )}
                   {m.file && (
@@ -254,6 +361,24 @@ export function Messenger({
                     </a>
                   )}
                   {m.text && <div className="break-words whitespace-pre-wrap">{m.text}</div>}
+                  {isRequests && user.support && (
+                    m.accepted_by ? (
+                      <div className="mt-1.5 rounded-lg bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700">
+                        Принято: {m.accepted_name ?? 'техподдержка'}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void acceptRequest(m.seq)}
+                        className="gloss-btn-primary mt-1.5 rounded-lg px-3 py-1 text-[11px] font-medium"
+                      >
+                        Принять
+                      </button>
+                    )
+                  )}
+                  {own && isRequests && !m.accepted_by && !user.support && (
+                    <div className="mt-1 text-[10px] text-white/70">Ожидает ответа техподдержки</div>
+                  )}
                   <div
                     className={`mt-1 text-right text-[10px] ${
                       own ? 'text-white/60' : 'text-[#86868B]'

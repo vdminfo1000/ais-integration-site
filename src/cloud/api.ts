@@ -16,6 +16,8 @@ export interface CloudUser {
   companies: CloudCompany[]
   /* сотрудник компании-администратора облака (техподдержка) */
   support?: boolean
+  /* кнопка Online активна — принимает обращения и звонки */
+  online?: boolean
 }
 
 export interface SupportMember {
@@ -111,9 +113,15 @@ export interface ChatMessage {
   to?: string
   from: string
   from_name: string
+  from_company?: string
+  kind?: string
   text: string
   ts: number
   file?: { id: string; name: string; size: number }
+  /* обращение в техподдержку */
+  missed?: boolean
+  accepted_by?: string | null
+  accepted_name?: string | null
 }
 
 export interface Signal {
@@ -134,10 +142,33 @@ export async function cloudMembers(companyId = '') {
 }
 
 export async function cloudMessages(companyId: string, after: number, to = '') {
-  return request<{ messages: ChatMessage[]; now: number }>(
+  return request<{ messages: ChatMessage[]; now: number; full?: boolean }>(
     `cloud_msgs&company_id=${encodeURIComponent(companyId)}&after=${after}` +
       (to ? `&to=${encodeURIComponent(to)}` : ''),
   )
+}
+
+/* ---------------- техподдержка ---------------- */
+
+export async function cloudSupportOnline(on: boolean) {
+  return request<{ ok: boolean; online: boolean }>('cloud_support_online', {
+    method: 'POST',
+    body: JSON.stringify({ on }),
+  })
+}
+
+export async function cloudSupportAccept(seq: number) {
+  return request<{ ok: boolean; contact: string }>('cloud_support_accept', {
+    method: 'POST',
+    body: JSON.stringify({ seq }),
+  })
+}
+
+export async function cloudRemoveContact(uid: string) {
+  await request('cloud_remove_contact', {
+    method: 'POST',
+    body: JSON.stringify({ uid }),
+  })
 }
 
 export async function cloudSendText(companyId: string, text: string, to = '') {
