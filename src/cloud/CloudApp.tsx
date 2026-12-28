@@ -55,8 +55,8 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
   { id: 'documentation', title: 'Документация', icon: BookOpen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
-  { id: 'vor', title: 'ВОР ведомость', icon: ClipboardList },
-  { id: 'vom', title: 'ВОМ ведомость', icon: Package },
+  { id: 'vor', title: 'ВОР', icon: ClipboardList },
+  { id: 'vom', title: 'ВОМ', icon: Package },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
