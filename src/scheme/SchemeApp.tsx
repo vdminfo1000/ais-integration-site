@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Axis3d,
+  Building2,
   ChevronDown,
   ChevronRight,
   Circle,
   Copy,
   Crosshair,
+  Download,
   DraftingCompass,
   Eye,
   EyeOff,
+  FileDown,
   FilePlus2,
   FlipHorizontal2,
   Grid3x3,
@@ -45,7 +48,16 @@ import {
 import { CadView, type EditOp, type Tool } from './CadView'
 import { buildDxf, dwgToDxf, fmt, newId, parseDxf } from './dxf'
 import { dist, entityBBox, mirrorEntity, offsetEntity, polyArea, polyPerimeter, rotateEntity, scaleEntity, translateEntity } from './edit'
-import { cloudMe, cloudStore, localStore, type SchemeStore } from './api'
+import {
+  cloudFsUpload,
+  cloudMe,
+  cloudProjects,
+  cloudStore,
+  localStore,
+  type ProjectRef,
+  type SchemeStore,
+} from './api'
+import { dxfToPdf } from '../cloud/schemePdf'
 import type {
   CadDoc,
   CadEntity,
@@ -102,7 +114,7 @@ const EMPTY_DOC: CadDoc = {
   entities: [],
 }
 
-const SAMPLE_DXF = `0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nLAYER\n2\nДЕМО\n70\n0\n62\n3\n6\nCONTINUOUS\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n4\n70\n1\n10\n0\n20\n0\n10\n120\n20\n0\n10\n120\n20\n80\n10\n0\n20\n80\n0\nLINE\n8\nДЕМО\n10\n10\n20\n10\n11\n110\n21\n10\n0\nLINE\n8\nДЕМО\n10\n10\n20\n30\n11\n110\n21\n30\n0\nLINE\n8\nДЕМО\n10\n10\n20\n50\n11\n110\n21\n50\n0\nCIRCLE\n8\n0\n10\n60\n20\n60\n40\n18\n0\nTEXT\n8\nДЕМО\n10\n10\n20\n72\n40\n4\n1\nИсполнительная схема\n0\nENDSEC\n0\nEOF\n`
+
 
 function layerColorFor(name: string): number {
   let h = 0
@@ -176,7 +188,10 @@ export function SchemeApp() {
   const [busy, setBusy] = useState(false)
   const [store, setStore] = useState<SchemeStore | null>(null)
   const [authState, setAuthState] = useState<'loading' | 'cloud' | 'local' | 'denied'>('loading')
-  const [companyName, setCompanyName] = useState('')
+  const [companyId, setCompanyId] = useState('')
+  const [schemeProjectId, setSchemeProjectId] = useState<string | null>(null)
+  const [saveAs, setSaveAs] = useState<'menu' | 'files' | 'project' | 'export' | null>(null)
+  const [projects, setProjects] = useState<ProjectRef[] | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const layerInputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -280,7 +295,7 @@ export function SchemeApp() {
           setAuthState('denied')
           return
         }
-        setCompanyName(c ? c.name : 'Среда компании')
+        setCompanyId(cid)
         setStore(cloudStore(cid))
         setAuthState('cloud')
       })
@@ -665,6 +680,7 @@ export function SchemeApp() {
     stamps,
     volumes,
     materials,
+    project_id: schemeProjectId,
   })
 
   const save = async () => {
@@ -695,6 +711,7 @@ export function SchemeApp() {
       setSchemeName(p.name)
       setFileName(p.fileName)
       setSchemeId(id)
+      setSchemeProjectId(p.project_id ?? null)
       setSelectedIds([])
       setSelectedStamp(null)
       setFitSignal((n) => n + 1)
@@ -726,26 +743,72 @@ export function SchemeApp() {
     setSchemeName('Новая исполнительная схема')
     setFileName(undefined)
     setSchemeId(undefined)
+    setSchemeProjectId(null)
     setSelectedIds([])
     setSelectedStamp(null)
     setFitSignal((n) => n + 1)
   }
 
-  const demoScheme = () => {
-    record()
-    setDoc(parseDxf(SAMPLE_DXF))
-    setSchemeName('Демо-схема')
-    setFitSignal((n) => n + 1)
-  }
-
-  const exportDxf = () => {
-    const text = buildDxf(doc)
-    const blob = new Blob([text], { type: 'application/dxf' })
+  /* -------- «Сохранить как»: Файлы / объект / экспорт -------- */
+  const dxfBlob = () => new Blob([buildDxf(doc)], { type: 'application/dxf' })
+  const pdfBlob = () => dxfToPdf(buildDxf(doc))
+  const outName = (ext: string) => `${schemeName.trim() || 'scheme'}.${ext}`
+  const downloadBlob = (blob: Blob, name: string) => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = (schemeName.trim() || 'scheme') + '.dxf'
+    a.download = name
     a.click()
     URL.revokeObjectURL(a.href)
+  }
+
+  const exportAs = async (fmt: 'dxf' | 'pdf') => {
+    setSaveAs(null)
+    setBusy(true)
+    try {
+      downloadBlob(fmt === 'pdf' ? await pdfBlob() : dxfBlob(), outName(fmt))
+    } catch (e) {
+      flash(false, e instanceof Error ? e.message : 'Ошибка экспорта')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const saveToFiles = async (fmt: 'dxf' | 'pdf') => {
+    setSaveAs(null)
+    setBusy(true)
+    try {
+      const blob = fmt === 'pdf' ? await pdfBlob() : dxfBlob()
+      await cloudFsUpload(companyId, new File([blob], outName(fmt), { type: blob.type }), outName(fmt))
+      flash(true, `Сохранено в «Файлы»: ${outName(fmt)}`)
+    } catch (e) {
+      flash(false, e instanceof Error ? e.message : 'Ошибка сохранения')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const loadProjects = () => {
+    setProjects(null)
+    cloudProjects(companyId)
+      .then((r) => setProjects(r.projects))
+      .catch((e) => flash(false, e instanceof Error ? e.message : 'Ошибка загрузки объектов'))
+  }
+
+  const saveToProject = async (p: ProjectRef) => {
+    if (!store) return
+    setSaveAs(null)
+    setBusy(true)
+    try {
+      const id = await store.save({ ...payload(), project_id: p.id })
+      setSchemeId(id)
+      setSchemeProjectId(p.id)
+      await refreshList(store)
+      flash(true, `Схема сохранена в объект «#${p.num} ${p.name}»`)
+    } catch (e) {
+      flash(false, e instanceof Error ? e.message : 'Ошибка сохранения')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const stats = useMemo(
@@ -832,29 +895,22 @@ export function SchemeApp() {
     `flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
       on ? 'bg-[#0071E3]/15 text-[#0071E3]' : 'text-[#86868B] hover:bg-black/8'
     }`
+  const saveAsItem =
+    'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors hover:bg-black/5'
+  const saveAsBack =
+    'w-full rounded-lg px-3 py-1.5 text-left text-[11px] text-[#86868B] transition-colors hover:bg-black/5'
 
   return (
     <div ref={rootRef} className="flex h-screen min-h-0 flex-col bg-[#F5F5F7]">
       {/* верхняя панель */}
       <header className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-2.5">
         <DraftingCompass className="h-5 w-5 shrink-0 text-[#0071E3]" />
-        <input
-          className="w-56 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold outline-none transition-colors focus:border-[#0071E3]"
-          value={schemeName}
-          onChange={(e) => setSchemeName(e.target.value)}
-        />
-        <span className="shrink-0 rounded-full bg-black/5 px-2.5 py-1 text-[10px] font-medium text-[#6E6E73]">
-          {authState === 'cloud' ? `Облако · ${companyName}` : 'Локальный режим'}
-        </span>
-        <span className="ml-auto hidden text-[11px] text-[#86868B] xl:block">{stats}</span>
-        <button type="button" onClick={demoScheme} className="rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
-          Демо
-        </button>
+        <span className="hidden text-[11px] text-[#86868B] xl:block">{stats}</span>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={busy}
-          className="flex shrink-0 items-center gap-1.5 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
+          className="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10"
         >
           <Upload className="h-3.5 w-3.5" />
           {busy ? 'Загрузка…' : 'DWG / DXF'}
@@ -866,18 +922,110 @@ export function SchemeApp() {
           className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void openFile(f) }}
         />
-        <button type="button" onClick={exportDxf} className="shrink-0 rounded-lg bg-black/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/10">
-          Экспорт DXF
-        </button>
         <button
           type="button"
           onClick={save}
           disabled={busy}
-          className="gloss-btn-primary flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
+          className="gloss-btn-primary flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           Сохранить
         </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setSaveAs(saveAs ? null : 'menu')}
+            disabled={busy}
+            className="flex items-center gap-1 rounded-lg bg-black/5 px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/10 disabled:opacity-50"
+          >
+            Сохранить как
+            <ChevronDown className="h-3 w-3" />
+          </button>
+          {saveAs && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setSaveAs(null)} />
+              <div className="absolute right-0 top-full z-20 mt-1 w-60 rounded-xl border border-black/10 bg-white p-1.5 shadow-xl">
+                {saveAs === 'menu' && (
+                  <>
+                    {authState === 'cloud' && (
+                      <>
+                        <button type="button" onClick={() => setSaveAs('files')} className={saveAsItem}>
+                          <FileDown className="h-3.5 w-3.5 text-[#0071E3]" />
+                          Сохранить в «Файлы»
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSaveAs('project')
+                            loadProjects()
+                          }}
+                          className={saveAsItem}
+                        >
+                          <Building2 className="h-3.5 w-3.5 text-[#0071E3]" />
+                          Сохранить в объект
+                        </button>
+                      </>
+                    )}
+                    <button type="button" onClick={() => setSaveAs('export')} className={saveAsItem}>
+                      <Download className="h-3.5 w-3.5 text-[#0071E3]" />
+                      Экспорт
+                    </button>
+                  </>
+                )}
+                {(saveAs === 'files' || saveAs === 'export') && (
+                  <>
+                    <button type="button" onClick={() => setSaveAs('menu')} className={saveAsBack}>
+                      ← Назад
+                    </button>
+                    <div className="px-3 py-1.5 text-[10px] font-semibold tracking-wide text-[#86868B] uppercase">
+                      Формат
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (saveAs === 'files' ? saveToFiles('dxf') : exportAs('dxf'))}
+                      className={saveAsItem}
+                    >
+                      DXF — чертёжный формат
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (saveAs === 'files' ? saveToFiles('pdf') : exportAs('pdf'))}
+                      className={saveAsItem}
+                    >
+                      PDF — для просмотра и печати
+                    </button>
+                  </>
+                )}
+                {saveAs === 'project' && (
+                  <>
+                    <button type="button" onClick={() => setSaveAs('menu')} className={saveAsBack}>
+                      ← Назад
+                    </button>
+                    <div className="px-3 py-1.5 text-[10px] font-semibold tracking-wide text-[#86868B] uppercase">
+                      Объект — раздел «Исполнительные схемы»
+                    </div>
+                    {projects === null ? (
+                      <div className="px-3 py-2 text-xs text-[#86868B]">Загрузка…</div>
+                    ) : projects.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-[#86868B]">
+                        Компания не назначена участником объектов
+                      </div>
+                    ) : (
+                      projects.map((p) => (
+                        <button key={p.id} type="button" onClick={() => saveToProject(p)} className={saveAsItem}>
+                          <Building2 className="h-3.5 w-3.5 shrink-0 text-[#86868B]" />
+                          <span className="min-w-0 truncate">
+                            <span className="text-[#86868B]">#{p.num}</span> {p.name}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
         <button
           type="button"
           onClick={toggleFs}

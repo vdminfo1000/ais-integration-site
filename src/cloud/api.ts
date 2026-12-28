@@ -233,6 +233,7 @@ export interface SchemeListItem {
   id: string
   name: string
   fileName?: string | null
+  project_id?: string | null
   updated: number
   size?: number
 }

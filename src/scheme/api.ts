@@ -132,3 +132,38 @@ export function cloudStore(companyId: string): SchemeStore {
     },
   }
 }
+
+/* ---------------- объекты и файловое хранилище ---------------- */
+
+export interface ProjectRef {
+  id: string
+  num: number
+  name: string
+  stage?: string
+}
+
+export async function cloudProjects(companyId: string) {
+  return request<{ projects: ProjectRef[] }>(
+    `cloud_projects&company_id=${encodeURIComponent(companyId)}`,
+  )
+}
+
+/* загрузка файла в раздел «Файлы» среды компании */
+export async function cloudFsUpload(companyId: string, file: File, name: string) {
+  const fd = new FormData()
+  fd.append('company_id', companyId)
+  fd.append('section', 'files')
+  fd.append('parent', '')
+  fd.append('name', name)
+  fd.append('file', file)
+  const res = await fetch('/api/?action=cloud_fs_upload', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: fd,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? 'Ошибка загрузки')
+  }
+}

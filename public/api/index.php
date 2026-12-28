@@ -2354,6 +2354,7 @@ switch ($action) {
                 'id' => $s['id'],
                 'name' => $s['name'] ?? 'Схема',
                 'fileName' => $s['fileName'] ?? null,
+                'project_id' => $s['project_id'] ?? null,
                 'updated' => $s['updated'] ?? 0,
                 'size' => strlen((string)($s['dxf'] ?? '')),
             ];
@@ -2375,6 +2376,7 @@ switch ($action) {
                 respond(200, ['scheme' => [
                     'name' => $s['name'] ?? 'Схема',
                     'fileName' => $s['fileName'] ?? null,
+                    'project_id' => $s['project_id'] ?? null,
                     'dxf' => $s['dxf'] ?? '',
                     'stamps' => $s['stamps'] ?? [],
                     'volumes' => $s['volumes'] ?? [],
@@ -2401,8 +2403,19 @@ switch ($action) {
         $stamps = is_array($in['stamps'] ?? null) ? $in['stamps'] : [];
         $volumes = is_array($in['volumes'] ?? null) ? $in['volumes'] : [];
         $materials = is_array($in['materials'] ?? null) ? $in['materials'] : [];
+        /* привязка к объекту — компания должна быть участником */
+        $projectId = mb_substr(trim((string)($in['project_id'] ?? '')), 0, 40);
+        if ($projectId !== '') {
+            $pj = read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]);
+            $p = project_by_id($pj, $projectId);
+            $member = false;
+            foreach ($p['companies'] ?? [] as $m) {
+                if (($m['company_id'] ?? '') === $cid) { $member = true; break; }
+            }
+            if (!$member) respond(400, ['error' => 'Компания не является участником объекта']);
+        }
         $now = time();
-        $saved = update_json($CLOUD_SCHEMES_FILE, ['schemes' => []], function (&$f) use ($id, $cid, $name, $fileName, $dxf, $stamps, $volumes, $materials, $now, $cu) {
+        $saved = update_json($CLOUD_SCHEMES_FILE, ['schemes' => []], function (&$f) use ($id, $cid, $name, $fileName, $dxf, $stamps, $volumes, $materials, $projectId, $now, $cu) {
             if (!isset($f['schemes']) || !is_array($f['schemes'])) $f['schemes'] = [];
             $idx = null;
             if ($id !== '') {
@@ -2419,6 +2432,7 @@ switch ($action) {
                 'stamps' => $stamps,
                 'volumes' => $volumes,
                 'materials' => $materials,
+                'project_id' => $projectId !== '' ? $projectId : null,
                 'updated' => $now,
                 'by' => $cu['id'],
             ];

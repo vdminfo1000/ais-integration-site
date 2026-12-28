@@ -59,12 +59,15 @@ export interface SchemePayload {
   stamps: Stamp[]
   volumes: TableRow[]
   materials: TableRow[]
+  /* привязка к объекту (раздел «Исполнительные схемы» среды объекта) */
+  project_id?: string | null
 }
 
 export interface SchemeMeta {
   id: string
   name: string
   fileName?: string
+  project_id?: string | null
   updated: number
   size?: number
 }

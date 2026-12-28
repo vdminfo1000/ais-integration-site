@@ -69,9 +69,9 @@ export function SchemeList({
       return
     }
     cloudSchemes(companyId)
-      .then((r) => setList(r.schemes))
+      .then((r) => setList(r.schemes.filter((s) => s.project_id === project.id)))
       .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
-  }, [companyId])
+  }, [companyId, project.id])
 
   /* освобождение blob-URL при смене/закрытии просмотра */
   const setPdf = (u: string) => {
@@ -167,7 +167,7 @@ export function SchemeList({
         <div className="text-sm text-[#86868B]">Загрузка…</div>
       ) : list.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-black/15 px-6 py-10 text-center text-sm text-[#86868B]">
-          Схем пока нет — создайте их в разделе «Редактор схем»
+          Схем этого объекта пока нет — сохраните схему в объект из «Редактора схем»
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
