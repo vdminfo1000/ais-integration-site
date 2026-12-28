@@ -259,6 +259,7 @@ export function CadView({
   onStampDragStart,
   onStampDrag,
   fitSignal,
+  zoomTarget,
 }: {
   doc: CadDoc
   stamps: Stamp[]
@@ -280,6 +281,7 @@ export function CadView({
   onStampDragStart: (id: string) => void
   onStampDrag: (id: string, p: Pt) => void
   fitSignal: number
+  zoomTarget: { min: Pt; max: Pt; n: number } | null
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 900, h: 600 })
@@ -320,6 +322,22 @@ export function CadView({
   useEffect(() => {
     fit()
   }, [fitSignal]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* подъезд к объекту по bbox */
+  useEffect(() => {
+    if (!zoomTarget) return
+    const w = Math.max(boxRef.current?.clientWidth ?? 0, 320)
+    const h = Math.max(boxRef.current?.clientHeight ?? 0, 240)
+    const dw = Math.max(zoomTarget.max.x - zoomTarget.min.x, 1e-6)
+    const dh = Math.max(zoomTarget.max.y - zoomTarget.min.y, 1e-6)
+    const pad = Math.max(dw, dh) * 0.35
+    const k = Math.min(w / (dw + pad * 2), h / (dh + pad * 2), 5000)
+    setView({
+      k,
+      tx: w / 2 - (k * (zoomTarget.min.x + zoomTarget.max.x)) / 2,
+      ty: h / 2 + (k * (zoomTarget.min.y + zoomTarget.max.y)) / 2,
+    })
+  }, [zoomTarget])
 
   useEffect(() => {
     const el = boxRef.current

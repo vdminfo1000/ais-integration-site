@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Axis3d,
+  ChevronDown,
+  ChevronRight,
   Circle,
   Copy,
   DraftingCompass,
@@ -35,7 +37,7 @@ import {
 } from 'lucide-react'
 import { CadView, type EditOp, type Tool } from './CadView'
 import { buildDxf, dwgToDxf, newId, parseDxf } from './dxf'
-import { mirrorEntity, offsetEntity, rotateEntity, scaleEntity, translateEntity } from './edit'
+import { entityBBox, mirrorEntity, offsetEntity, rotateEntity, scaleEntity, translateEntity } from './edit'
 import { cloudMe, cloudStore, localStore, type SchemeStore } from './api'
 import type {
   CadDoc,
@@ -103,6 +105,16 @@ interface Snapshot {
   stamps: Stamp[]
 }
 
+const KIND_NAMES: Record<string, string> = {
+  line: 'Отрезок',
+  poly: 'Полилиния',
+  circle: 'Окружность',
+  arc: 'Дуга',
+  ellipse: 'Эллипс',
+  text: 'Текст',
+  point: 'Точка',
+}
+
 export function SchemeApp() {
   const [doc, setDoc] = useState<CadDoc>(EMPTY_DOC)
   const [stamps, setStamps] = useState<Stamp[]>([])
@@ -121,6 +133,8 @@ export function SchemeApp() {
   const [grid, setGrid] = useState(true)
   const [offsetDist, setOffsetDist] = useState('5')
   const [fitSignal, setFitSignal] = useState(0)
+  const [expandedLayer, setExpandedLayer] = useState<string | null>(null)
+  const [zoomTarget, setZoomTarget] = useState<{ min: Pt; max: Pt; n: number } | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [store, setStore] = useState<SchemeStore | null>(null)
@@ -369,6 +383,24 @@ export function SchemeApp() {
   }
 
   /* -------- свойства выделенного -------- */
+  const entitiesByLayer = useMemo(() => {
+    const m = new Map<string, CadEntity[]>()
+    for (const e of doc.entities) {
+      const arr = m.get(e.layer) ?? []
+      arr.push(e)
+      m.set(e.layer, arr)
+    }
+    return m
+  }, [doc.entities])
+
+  const pickEntity = (e: CadEntity) => {
+    setSelectedIds([e.id])
+    setSelectedStamp(null)
+    setTool('select')
+    const b = entityBBox(e)
+    setZoomTarget((z) => ({ min: b.min, max: b.max, n: (z?.n ?? 0) + 1 }))
+  }
+
   const selEntity = selectedIds.length === 1 ? doc.entities.find((e) => e.id === selectedIds[0]) : undefined
   const setEntityLayer = (layer: string) => {
     record()
@@ -660,27 +692,64 @@ export function SchemeApp() {
               <Layers className="h-3.5 w-3.5" /> Слои
             </div>
             <div className="space-y-0.5">
-              {doc.layers.map((l) => (
-                <div key={l.name} className={`group flex items-center gap-1 rounded-lg px-1.5 py-1 ${activeLayer === l.name ? 'bg-[#0071E3]/10' : ''}`}>
-                  <button type="button" onClick={() => toggleLayer(l.name)} className="rounded p-0.5 transition-colors hover:bg-black/5" title={l.visible ? 'Скрыть' : 'Показать'}>
-                    {l.visible ? <Eye className="h-3.5 w-3.5 text-[#6E6E73]" /> : <EyeOff className="h-3.5 w-3.5 text-[#C4C4C7]" />}
-                  </button>
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: `hsl(${(l.color * 37) % 360}, 70%, 55%)` }} />
-                  <button
-                    type="button"
-                    onClick={() => setActiveLayer(l.name)}
-                    className={`min-w-0 flex-1 truncate text-left text-xs ${l.visible ? '' : 'text-[#C4C4C7]'}`}
-                    title="Сделать активным"
-                  >
-                    {l.name}
-                  </button>
-                  {l.name !== '0' && (
-                    <button type="button" onClick={() => removeLayer(l.name)} className="rounded p-0.5 text-red-400 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-50">
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-              ))}
+              {doc.layers.map((l) => {
+                const ents = entitiesByLayer.get(l.name) ?? []
+                const expanded = expandedLayer === l.name
+                return (
+                  <div key={l.name}>
+                    <div className={`group flex items-center gap-1 rounded-lg px-1.5 py-1 ${activeLayer === l.name ? 'bg-[#0071E3]/10' : ''}`}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedLayer(expanded ? null : l.name)}
+                        className="rounded p-0.5 transition-colors hover:bg-black/5"
+                        title={expanded ? 'Скрыть объекты слоя' : 'Объекты слоя'}
+                      >
+                        {expanded
+                          ? <ChevronDown className="h-3 w-3 text-[#6E6E73]" />
+                          : <ChevronRight className="h-3 w-3 text-[#6E6E73]" />}
+                      </button>
+                      <button type="button" onClick={() => toggleLayer(l.name)} className="rounded p-0.5 transition-colors hover:bg-black/5" title={l.visible ? 'Скрыть' : 'Показать'}>
+                        {l.visible ? <Eye className="h-3.5 w-3.5 text-[#6E6E73]" /> : <EyeOff className="h-3.5 w-3.5 text-[#C4C4C7]" />}
+                      </button>
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: `hsl(${(l.color * 37) % 360}, 70%, 55%)` }} />
+                      <button
+                        type="button"
+                        onClick={() => setActiveLayer(l.name)}
+                        className={`min-w-0 flex-1 truncate text-left text-xs ${l.visible ? '' : 'text-[#C4C4C7]'}`}
+                        title="Сделать активным"
+                      >
+                        {l.name}
+                      </button>
+                      {ents.length > 0 && (
+                        <span className="rounded-full bg-black/5 px-1.5 text-[9px] text-[#86868B]">{ents.length}</span>
+                      )}
+                      {l.name !== '0' && (
+                        <button type="button" onClick={() => removeLayer(l.name)} className="rounded p-0.5 text-red-400 opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-50">
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {expanded && (
+                      <div className="mt-0.5 mb-1 ml-6 max-h-36 space-y-0.5 overflow-y-auto border-l border-black/10 pl-1.5">
+                        {ents.length === 0 && <div className="py-0.5 text-[10px] text-[#C4C4C7]">Пусто</div>}
+                        {ents.map((e, i) => (
+                          <button
+                            key={e.id}
+                            type="button"
+                            onClick={() => pickEntity(e)}
+                            className={`block w-full truncate rounded px-1.5 py-0.5 text-left text-[11px] transition-colors ${
+                              selectedIds.includes(e.id) ? 'bg-[#FFB020]/15 text-[#B07600]' : 'text-[#6E6E73] hover:bg-black/5'
+                            }`}
+                            title="Выделить и приблизить"
+                          >
+                            {KIND_NAMES[e.kind] ?? e.kind} {i + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
             <div className="mt-2 flex gap-1">
               <input ref={layerInputRef} className={inputCls} placeholder="Новый слой" onKeyDown={(e) => e.key === 'Enter' && addLayer()} />
@@ -784,6 +853,7 @@ export function SchemeApp() {
                 onStampDragStart={() => record()}
                 onStampDrag={dragStamp}
                 fitSignal={fitSignal}
+                zoomTarget={zoomTarget}
               />
             </div>
           </div>
@@ -795,7 +865,7 @@ export function SchemeApp() {
             <div className="mb-5">
               <div className="mb-1.5 text-xs font-semibold tracking-wide text-[#6E6E73] uppercase">Свойства объекта</div>
               <div className="mb-1 text-[11px] text-[#86868B]">
-                {({ line: 'Отрезок', poly: 'Полилиния', circle: 'Окружность', arc: 'Дуга', ellipse: 'Эллипс', text: 'Текст', point: 'Точка' } as Record<string, string>)[selEntity.kind]}
+                {KIND_NAMES[selEntity.kind] ?? selEntity.kind}
               </div>
               <label className="block">
                 <span className="mb-0.5 block text-[10px] text-[#86868B]">Слой</span>
