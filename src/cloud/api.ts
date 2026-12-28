@@ -366,6 +366,9 @@ export interface FsItem {
   doc_type: string
   status: string
   doc_date: string
+  /* документация объекта: выдан в производство работ, номер изменения */
+  vpr: boolean
+  izm: string
   by: string
   ts: number
 }
@@ -397,7 +400,7 @@ export async function cloudFsUpload(
   section: FsSection,
   parent: string,
   file: File,
-  meta: { name?: string; doc_type?: string; status?: string; doc_date?: string } = {},
+  meta: { name?: string; doc_type?: string; status?: string; doc_date?: string; vpr?: boolean; izm?: string } = {},
   projectId = '',
 ) {
   const fd = new FormData()
@@ -409,6 +412,8 @@ export async function cloudFsUpload(
   if (meta.doc_type) fd.append('doc_type', meta.doc_type)
   if (meta.status) fd.append('status', meta.status)
   if (meta.doc_date) fd.append('doc_date', meta.doc_date)
+  if (meta.vpr) fd.append('vpr', '1')
+  if (meta.izm) fd.append('izm', meta.izm)
   fd.append('file', file)
   const res = await fetch('/api/?action=cloud_fs_upload', {
     method: 'POST',
@@ -425,7 +430,7 @@ export async function cloudFsUpload(
 
 export async function cloudFsUpdate(
   id: string,
-  patch: { name?: string; doc_type?: string; status?: string; doc_date?: string },
+  patch: { name?: string; doc_type?: string; status?: string; doc_date?: string; vpr?: boolean; izm?: string },
 ) {
   return request<{ ok: boolean; item: FsItem }>('cloud_fs_update', {
     method: 'POST',

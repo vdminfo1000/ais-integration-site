@@ -77,12 +77,13 @@ export function FsPanel({
   const [mkName, setMkName] = useState('')
   const [upOpen, setUpOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
-  const [edit, setEdit] = useState({ name: '', doc_type: '', status: '', doc_date: '' })
-  const [doc, setDoc] = useState({ name: '', doc_type: '', status: '', doc_date: '' })
+  const [edit, setEdit] = useState({ name: '', doc_type: '', status: '', doc_date: '', vpr: false, izm: '' })
+  const [doc, setDoc] = useState({ name: '', doc_type: '', status: '', doc_date: '', vpr: false, izm: '' })
   const [docFile, setDocFile] = useState<File | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const docFileRef = useRef<HTMLInputElement | null>(null)
   const isDocs = section !== 'files'
+  const isProjDocs = section === 'documentation'
   const sectionTitle = section === 'files' ? 'Файлы моделей' : section === 'documents' ? 'Документы' : 'Документация'
   const today = new Date().toISOString().slice(0, 10)
 
@@ -163,8 +164,10 @@ export function FsPanel({
         doc_type: doc.doc_type,
         status: doc.status,
         doc_date: doc.doc_date,
+        vpr: doc.vpr,
+        izm: doc.izm,
       }, projectId)
-      setDoc({ name: '', doc_type: '', status: '', doc_date: '' })
+      setDoc({ name: '', doc_type: '', status: '', doc_date: '', vpr: false, izm: '' })
       setDocFile(null)
       setUpOpen(false)
     })
@@ -178,6 +181,8 @@ export function FsPanel({
         doc_type: edit.doc_type,
         status: edit.status,
         doc_date: edit.doc_date,
+        vpr: edit.vpr,
+        izm: edit.izm,
       })
       setEditId(null)
     })
@@ -191,7 +196,7 @@ export function FsPanel({
 
   const openEdit = (it: FsItem) => {
     setEditId(it.id)
-    setEdit({ name: it.name, doc_type: it.doc_type, status: it.status, doc_date: it.doc_date })
+    setEdit({ name: it.name, doc_type: it.doc_type, status: it.status, doc_date: it.doc_date, vpr: it.vpr, izm: it.izm })
   }
 
   return (
@@ -351,6 +356,28 @@ export function FsPanel({
               <span className="mb-1 block text-xs text-[#86868B]">Дата</span>
               <input className={inputCls} type="date" value={doc.doc_date} onChange={(e) => setDoc((d) => ({ ...d, doc_date: e.target.value }))} />
             </label>
+            {isProjDocs && (
+              <>
+                <label>
+                  <span className="mb-1 block text-xs text-[#86868B]">Изм. №</span>
+                  <input
+                    className={inputCls}
+                    value={doc.izm}
+                    onChange={(e) => setDoc((d) => ({ ...d, izm: e.target.value }))}
+                    placeholder="Текущее изменение"
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 pt-6">
+                  <input
+                    type="checkbox"
+                    checked={doc.vpr}
+                    onChange={(e) => setDoc((d) => ({ ...d, vpr: e.target.checked }))}
+                    className="h-4 w-4 accent-[#0071E3]"
+                  />
+                  <span className="text-sm">Выдан в производство работ (ВПР)</span>
+                </label>
+              </>
+            )}
           </div>
           <div className="mt-4 flex gap-2">
             <button
@@ -385,6 +412,8 @@ export function FsPanel({
               <tr className="border-b border-black/10 bg-[#FAFAFC] text-xs text-[#6E6E73]">
                 <th className="px-4 py-3 font-medium">Наименование</th>
                 <th className="px-4 py-3 font-medium">Тип</th>
+                {isProjDocs && <th className="px-4 py-3 font-medium">ВПР</th>}
+                {isProjDocs && <th className="px-4 py-3 font-medium">Изм</th>}
                 <th className="px-4 py-3 font-medium">Статус</th>
                 <th className="px-4 py-3 font-medium">Дата</th>
                 <th className="hidden px-4 py-3 font-medium sm:table-cell">Размер</th>
@@ -401,7 +430,7 @@ export function FsPanel({
                         {it.name}
                       </button>
                     </td>
-                    <td colSpan={3} className="px-4 py-3 text-xs text-[#86868B]">
+                    <td colSpan={isProjDocs ? 5 : 3} className="px-4 py-3 text-xs text-[#86868B]">
                       Папка
                     </td>
                     <td className="hidden px-4 py-3 text-[#6E6E73] sm:table-cell">—</td>
@@ -429,6 +458,15 @@ export function FsPanel({
                           ))}
                         </select>
                         <input className={`${inputCls} w-36`} type="date" value={edit.doc_date} onChange={(e) => setEdit((d) => ({ ...d, doc_date: e.target.value }))} />
+                        {isProjDocs && (
+                          <>
+                            <input className={`${inputCls} w-20`} value={edit.izm} onChange={(e) => setEdit((d) => ({ ...d, izm: e.target.value }))} placeholder="Изм" title="Изменение" />
+                            <label className="flex cursor-pointer items-center gap-1.5 px-1 text-xs text-[#6E6E73]" title="Выдан в производство работ">
+                              <input type="checkbox" checked={edit.vpr} onChange={(e) => setEdit((d) => ({ ...d, vpr: e.target.checked }))} className="h-4 w-4 accent-[#0071E3]" />
+                              ВПР
+                            </label>
+                          </>
+                        )}
                         <button type="button" onClick={saveEdit} disabled={busy} className="rounded-lg bg-[#0071E3] p-2 text-white transition-colors hover:bg-[#0077ED] disabled:opacity-40" title="Сохранить">
                           <Check className="h-4 w-4" />
                         </button>
@@ -447,6 +485,16 @@ export function FsPanel({
                       </a>
                     </td>
                     <td className="px-4 py-3 text-[#6E6E73]">{it.doc_type || '—'}</td>
+                    {isProjDocs && (
+                      <td className="px-4 py-3">
+                        {it.vpr ? (
+                          <span className="rounded-full bg-green-50 px-2.5 py-1 text-[11px] font-medium text-green-700">ВПР</span>
+                        ) : (
+                          <span className="text-[#C4C4C7]">—</span>
+                        )}
+                      </td>
+                    )}
+                    {isProjDocs && <td className="px-4 py-3 text-[#6E6E73]">{it.izm || '—'}</td>}
                     <td className="px-4 py-3">
                       {it.status ? (
                         <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${STATUS_CLS[it.status] ?? 'bg-amber-50 text-amber-600'}`}>

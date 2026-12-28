@@ -663,6 +663,8 @@ function fs_public(array $it): array {
         'doc_type' => (string)($it['doc_type'] ?? ''),
         'status' => (string)($it['status'] ?? ''),
         'doc_date' => (string)($it['doc_date'] ?? ''),
+        'vpr' => !empty($it['vpr']),
+        'izm' => (string)($it['izm'] ?? ''),
         'by' => (string)($it['by'] ?? ''),
         'ts' => (int)($it['ts'] ?? 0),
     ];
@@ -2089,13 +2091,15 @@ switch ($action) {
         $status = trim(mb_substr((string)($_POST['status'] ?? ''), 0, 40));
         $docDate = trim((string)($_POST['doc_date'] ?? ''));
         if ($docDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $docDate)) $docDate = '';
+        $vpr = !empty($_POST['vpr']) && $_POST['vpr'] !== '0' && $_POST['vpr'] !== 'false';
+        $izm = trim(mb_substr((string)($_POST['izm'] ?? ''), 0, 20));
         $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
         if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
             respond(500, ['error' => 'Не удалось сохранить файл']);
         }
         $mime = (string)($f['type'] ?? '');
         if (!preg_match('#^(audio|video|image)/[a-z0-9.+-]+$|^application/pdf$#i', $mime)) $mime = '';
-        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $docType, $status, $docDate, $stored, $origName, $f, $mime, $cu) {
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $docType, $status, $docDate, $vpr, $izm, $stored, $origName, $f, $mime, $cu) {
             if ($parent !== '') {
                 $p = fs_find($s, $parent);
                 if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section
@@ -2118,6 +2122,8 @@ switch ($action) {
                 'doc_type' => $docType,
                 'status' => $status,
                 'doc_date' => $docDate,
+                'vpr' => $vpr,
+                'izm' => $izm,
                 'by' => $cu['name'] ?? $cu['login'],
                 'ts' => time(),
             ];
@@ -2155,6 +2161,8 @@ switch ($action) {
                         $d = trim((string)$in['doc_date']);
                         $it['doc_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '';
                     }
+                    if (isset($in['vpr'])) $it['vpr'] = !empty($in['vpr']);
+                    if (isset($in['izm'])) $it['izm'] = trim(mb_substr((string)$in['izm'], 0, 20));
                 }
                 return $it;
             }
