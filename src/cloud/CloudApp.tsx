@@ -662,7 +662,7 @@ export function CloudApp() {
   )
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex h-screen overflow-hidden">
       <aside className="hidden w-64 shrink-0 flex-col border-r border-black/10 bg-white md:flex">
         <div className="border-b border-black/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -780,10 +780,12 @@ export function CloudApp() {
           </div>
         </div>
         {mobileNav && (
-          <nav className="space-y-1 border-b border-black/10 bg-white p-3 md:hidden">{nav}</nav>
+          <nav className="max-h-[50vh] space-y-1 overflow-y-auto border-b border-black/10 bg-white p-3 md:hidden">
+            {nav}
+          </nav>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-10">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-10">
           {currentPage?.kind === 'support' ? (
             <SupportPanel
               ctx={supportCtx}
