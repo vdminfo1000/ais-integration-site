@@ -45,6 +45,7 @@ export function Messenger({
   user,
   company,
   onStartCall,
+  onToggleOnline,
 }: {
   user: CloudUser
   company: CloudCompany | null
@@ -54,6 +55,8 @@ export function Messenger({
     companyName: string,
     toUserId?: string,
   ) => void
+  /* сотрудник ТП: переключение приёма обращений */
+  onToggleOnline?: () => void
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [contacts, setContacts] = useState<CloudMember[]>([])
@@ -194,8 +197,29 @@ export function Messenger({
     <div className="flex h-full overflow-hidden rounded-2xl border border-black/10 bg-white">
       {/* список контактов */}
       <div className="flex w-36 shrink-0 flex-col border-r border-black/10 sm:w-44">
-        <div className="border-b border-black/10 px-3 py-2.5 text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
-          Контакты
+        <div className="flex items-center justify-between gap-1 border-b border-black/10 px-3 py-2.5">
+          <span className="text-[11px] font-semibold tracking-wide text-[#86868B] uppercase">
+            Контакты
+          </span>
+          {user.support && onToggleOnline && (
+            <button
+              type="button"
+              onClick={onToggleOnline}
+              title="Приём обращений и звонков техподдержки"
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                user.online
+                  ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                  : 'bg-black/5 text-[#86868B] hover:bg-black/10'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  user.online ? 'bg-green-500 shadow-[0_0_4px_rgba(52,199,89,.9)]' : 'bg-black/30'
+                }`}
+              />
+              Online
+            </button>
+          )}
         </div>
         <div className="flex-1 space-y-0.5 overflow-y-auto p-1.5">
           <button type="button" onClick={() => setPeer(null)} className={itemCls(!peer)}>

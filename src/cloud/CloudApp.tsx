@@ -834,6 +834,7 @@ export function CloudApp() {
           onStartCall={(mode, cid, cname, to) =>
             callRef.current?.startCall(mode, cid, cname, to)
           }
+          onToggleOnline={user.support ? toggleOnline : undefined}
         />
       )}
       <CallManager
@@ -865,6 +866,7 @@ function ChatWindow({
   callActive,
   onAreaMount,
   onStartCall,
+  onToggleOnline,
 }: {
   user: CloudUser
   company: CloudCompany | null
@@ -874,6 +876,7 @@ function ChatWindow({
   callActive: boolean
   onAreaMount: (el: HTMLElement | null) => void
   onStartCall: (m: 'audio' | 'video', cid: string, cname: string, to?: string) => void
+  onToggleOnline?: () => void
 }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const winRef = useRef<HTMLDivElement>(null)
@@ -951,7 +954,12 @@ function ChatWindow({
         }
       >
         <div className={min ? 'hidden' : 'h-full'}>
-          <Messenger user={user} company={company} onStartCall={onStartCall} />
+          <Messenger
+            user={user}
+            company={company}
+            onStartCall={onStartCall}
+            onToggleOnline={onToggleOnline}
+          />
         </div>
       </div>
     </div>
