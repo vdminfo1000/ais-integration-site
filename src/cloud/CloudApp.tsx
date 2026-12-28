@@ -931,7 +931,7 @@ function ChatWindow({
       >
         <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
           <MessageSquare className="h-4 w-4 shrink-0 text-[#0071E3]" />
-          <span className="truncate">Мессенджер{company ? ` · ${company.name}` : ''}</span>
+          <span className="truncate">GoodOk.org</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
