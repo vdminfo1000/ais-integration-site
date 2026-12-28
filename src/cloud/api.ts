@@ -445,3 +445,80 @@ export async function cloudFsDelete(id: string) {
 export function cloudFsFileUrl(id: string): string {
   return `/api/?action=cloud_fs_file&id=${encodeURIComponent(id)}`
 }
+
+/* ---------------- данные объекта: ВОР, ВОМ, журналы, склад ---------------- */
+
+export type ObjKind = 'vor' | 'vom' | 'journal' | 'stock'
+
+export interface ObjRecord {
+  id: string
+  kind: string
+  name: string
+  unit: string
+  qty: string
+  note: string
+  journal: string
+  date: string
+  text: string
+  supplier: string
+  doc_section: string
+  state: string
+  by: string
+  ts: number
+  files: { id: string; name: string; size: number }[]
+}
+
+export type ObjFields = Partial<
+  Omit<ObjRecord, 'id' | 'kind' | 'by' | 'ts' | 'files'>
+>
+
+export async function cloudObjList(companyId: string, projectId: string, kind: ObjKind) {
+  return request<{ items: ObjRecord[] }>(
+    `cloud_obj_list&company_id=${encodeURIComponent(companyId)}` +
+      `&project_id=${encodeURIComponent(projectId)}&kind=${kind}`,
+  )
+}
+
+export async function cloudObjSave(
+  companyId: string,
+  projectId: string,
+  kind: ObjKind,
+  fields: ObjFields,
+  id = '',
+  files: File[] = [],
+) {
+  if (files.length > 0) {
+    const fd = new FormData()
+    fd.append('company_id', companyId)
+    fd.append('project_id', projectId)
+    fd.append('kind', kind)
+    if (id) fd.append('id', id)
+    for (const [k, v] of Object.entries(fields)) {
+      if (v !== undefined && v !== null && v !== '') fd.append(k, String(v))
+    }
+    for (const f of files) fd.append('files[]', f)
+    const res = await fetch('/api/?action=cloud_obj_save', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRF-Token': csrfToken },
+      body: fd,
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new ApiError(res.status, (data as { error?: string }).error ?? 'Ошибка сохранения')
+    }
+    return data as { ok: boolean; item: ObjRecord }
+  }
+  return request<{ ok: boolean; item: ObjRecord }>('cloud_obj_save', {
+    method: 'POST',
+    body: JSON.stringify({ company_id: companyId, project_id: projectId, kind, id, ...fields }),
+  })
+}
+
+export async function cloudObjDelete(id: string) {
+  await request('cloud_obj_delete', { method: 'POST', body: JSON.stringify({ id }) })
+}
+
+export function cloudObjFileUrl(id: string, fid: string): string {
+  return `/api/?action=cloud_obj_file&id=${encodeURIComponent(id)}&fid=${encodeURIComponent(fid)}`
+}

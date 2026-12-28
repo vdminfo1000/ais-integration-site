@@ -5,6 +5,7 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  ClipboardList,
   Cloud,
   DraftingCompass,
   FileText,
@@ -17,7 +18,10 @@ import {
   Minimize2,
   Minus,
   Moon,
+  NotebookPen,
+  Package,
   Sun,
+  Warehouse,
   X,
 } from 'lucide-react'
 import {
@@ -38,6 +42,7 @@ import { Messenger } from './Messenger'
 import { ProjectsPanel } from './ProjectsPanel'
 import { SchemeList } from './SchemeList'
 import { FsPanel } from './FsPanel'
+import { ObjPanel } from './ObjPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -50,6 +55,10 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
   { id: 'documentation', title: 'Документация', icon: BookOpen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
+  { id: 'vor', title: 'ВОР ведомость', icon: ClipboardList },
+  { id: 'vom', title: 'ВОМ ведомость', icon: Package },
+  { id: 'journals', title: 'Журналы', icon: NotebookPen },
+  { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
 
 type Page =
@@ -212,8 +221,11 @@ function UserProjects({ companyId }: { companyId: string | null }) {
 
   /* среда открытого объекта — инструменты по роли компании в объекте */
   if (open) {
+    /* вкладки среды объекта: инструменты роли + общие разделы для всех участников */
     const tabs = AREAS.filter(
-      (a) => (open.my_areas ?? []).includes(a.id) || a.id === 'documentation',
+      (a) =>
+        (open.my_areas ?? []).includes(a.id) ||
+        ['documentation', 'vor', 'vom', 'journals', 'stock'].includes(a.id),
     )
     /* во вкладке объекта «Исполнительные схемы» — список схем с просмотром,
        а не редактор; название вкладки отличается от раздела среды */
@@ -288,6 +300,13 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'documentation' ? (
               /* документация этого объекта */
               <FsPanel companyId={companyId ?? ''} section="documentation" projectId={open.id} />
+            ) : cur === 'vor' || cur === 'vom' || cur === 'journals' || cur === 'stock' ? (
+              /* ведомости/журналы/склад этого объекта */
+              <ObjPanel
+                companyId={companyId ?? ''}
+                projectId={open.id}
+                kind={cur === 'journals' ? 'journal' : cur}
+              />
             ) : (
               cur && <AreaPanel id={cur} companyId={companyId} />
             )}
