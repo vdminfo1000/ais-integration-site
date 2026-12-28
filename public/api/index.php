@@ -1389,7 +1389,11 @@ switch ($action) {
             $reqsFile = read_json($CLOUD_REQS_FILE, ['next' => 1, 'list' => []]);
             foreach ($reqsFile['list'] ?? [] as $r) {
                 if (($r['from'] ?? '') === $cu['id']) $myReqs[$r['id']] = true;
-                $reqInfo[$r['id']] = ['num' => $r['num'] ?? 0, 'status' => $r['status'] ?? 'new'];
+                $reqInfo[$r['id']] = [
+                    'num' => $r['num'] ?? 0,
+                    'status' => $r['status'] ?? 'new',
+                    'assignee_name' => $r['assignee_name'] ?? null,
+                ];
             }
             foreach ($store['list'] as $m) {
                 if (($m['to'] ?? '') !== 'support') continue;
@@ -1402,6 +1406,7 @@ switch ($action) {
                 if ($ri) {
                     $m['req_num'] = $ri['num'];
                     $m['req_status'] = $ri['status'];
+                    $m['req_assignee_name'] = $ri['assignee_name'];
                 }
                 $out[] = $m;
             }

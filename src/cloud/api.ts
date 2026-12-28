@@ -137,6 +137,7 @@ export interface ChatMessage {
   req?: string | null
   req_num?: number
   req_status?: string
+  req_assignee_name?: string | null
 }
 
 export interface Signal {

@@ -536,11 +536,14 @@ export function Messenger({
                   {isRequests && user.support && (
                     m.req_status === 'done' ? (
                       <div className="mt-1.5 rounded-lg bg-green-100 px-2 py-1 text-[11px] font-semibold text-green-800">
-                        Выполнено{m.accepted_name ? `: ${m.accepted_name}` : ''}
+                        Выполнено
+                        {(m.req_assignee_name ?? m.accepted_name)
+                          ? `: ${m.req_assignee_name ?? m.accepted_name}`
+                          : ''}
                       </div>
                     ) : m.accepted_by ? (
                       <div className="mt-1.5 rounded-lg bg-green-50 px-2 py-1 text-[11px] font-medium text-green-700">
-                        Принято: {m.accepted_name ?? 'техподдержка'}
+                        Принято: {m.req_assignee_name ?? m.accepted_name ?? 'техподдержка'}
                       </div>
                     ) : (
                       <div className="relative mt-1.5 flex items-center gap-1.5">
