@@ -33,6 +33,7 @@ import {
 } from './api'
 import { Messenger } from './Messenger'
 import { ProjectsPanel } from './ProjectsPanel'
+import { SchemeList } from './SchemeList'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -43,7 +44,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
-  { id: 'schemes', title: 'Исполнительные схемы', icon: DraftingCompass },
+  { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
 ]
 
 type Page =
@@ -160,7 +161,7 @@ function AreaPanel({ id, companyId }: { id: string; companyId: string | null }) 
   if (id === 'schemes') {
     return (
       <div className="flex h-full flex-col">
-        <h2 className="mb-4 text-xl font-semibold tracking-tight">Исполнительные схемы</h2>
+        <h2 className="mb-4 text-xl font-semibold tracking-tight">Редактор схем</h2>
         {companyId ? (
           <iframe
             src={`/scheme/?company_id=${encodeURIComponent(companyId)}`}
@@ -302,6 +303,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
   /* среда открытого объекта — инструменты по роли компании в объекте */
   if (open) {
     const tabs = AREAS.filter((a) => (open.my_areas ?? []).includes(a.id))
+    /* во вкладке объекта «Исполнительные схемы» — список схем с просмотром,
+       а не редактор; название вкладки отличается от раздела среды */
+    const tabTitle = (id: string) => (id === 'schemes' ? 'Исполнительные схемы' : '')
     const cur = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? '')
     return (
       <div>
@@ -359,12 +363,16 @@ function UserProjects({ companyId }: { companyId: string | null }) {
                     }`}
                   >
                     <Icon className="h-4 w-4" />
-                    {t.title}
+                    {tabTitle(t.id) || t.title}
                   </button>
                 )
               })}
             </div>
-            {cur && <AreaPanel id={cur} companyId={companyId} />}
+            {cur === 'schemes' ? (
+              <SchemeList companyId={companyId ?? ''} project={open} />
+            ) : (
+              cur && <AreaPanel id={cur} companyId={companyId} />
+            )}
           </>
         )}
       </div>

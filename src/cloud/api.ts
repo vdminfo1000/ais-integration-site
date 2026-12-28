@@ -227,6 +227,35 @@ export interface Signal {
   ts: number
 }
 
+/* ---------------- исполнительные схемы ---------------- */
+
+export interface SchemeListItem {
+  id: string
+  name: string
+  fileName?: string | null
+  updated: number
+  size?: number
+}
+
+export interface SchemeDoc {
+  name: string
+  fileName?: string | null
+  dxf: string
+  stamps: { fields: Record<string, string | undefined> }[]
+  volumes: { id: string; name: string; unit: string; qty: string }[]
+  materials: { id: string; name: string; unit: string; qty: string }[]
+}
+
+export async function cloudSchemes(companyId: string) {
+  return request<{ schemes: SchemeListItem[] }>(
+    `cloud_schemes&company_id=${encodeURIComponent(companyId)}`,
+  )
+}
+
+export async function cloudSchemeGet(id: string) {
+  return request<{ scheme: SchemeDoc }>(`cloud_scheme_get&id=${encodeURIComponent(id)}`)
+}
+
 export async function cloudMembers(companyId = '') {
   return request<{ members: CloudMember[]; me: string }>(
     `cloud_members&company_id=${encodeURIComponent(companyId)}`,

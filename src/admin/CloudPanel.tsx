@@ -17,7 +17,7 @@ const AREA_TITLES: Record<string, string> = {
   files: 'Файлы',
   documents: 'Документы',
   analytics: 'Аналитика',
-  schemes: 'Исполнительные схемы',
+  schemes: 'Редактор схем',
 }
 
 const ROLE_TITLES: Record<string, string> = {
