@@ -3,14 +3,22 @@ import {
   Box,
   Camera,
   FileText,
+  MapPin,
   Plus,
   RefreshCw,
+  Satellite,
   Save,
   Trash2,
   Trees,
   TriangleAlert,
 } from 'lucide-react'
-import { cloudObjDelete, cloudObjList, cloudObjSave, type ObjRecord } from './api'
+import {
+  cloudCadastre,
+  cloudObjDelete,
+  cloudObjList,
+  cloudObjSave,
+  type ObjRecord,
+} from './api'
 import { Site3D, type LandEl } from './Site3D'
 
 const inputCls =
@@ -20,6 +28,52 @@ const fmtN = (n: number) =>
   n.toLocaleString('ru-RU', { maximumFractionDigits: 1 })
 const fmtDate = (iso: string) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('ru-RU') : '—'
+
+/* ---------- кадастр и спутник ---------- */
+
+type Pt = [number, number]
+
+type Parcel = {
+  cn: string
+  area: number | null
+  type: string
+  address: string
+  /* контур участка в метрах: 0..w × 0..h, y=0 на севере */
+  poly: Pt[]
+  /* mercator-рамка участка для спутниковых тайлов */
+  merc: { minX: number; maxX: number; minY: number; maxY: number }
+}
+
+const R_E = 6378137
+const mercX = (lon: number) => (R_E * lon * Math.PI) / 180
+const mercY = (lat: number) => R_E * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
+
+const inPoly = (x: number, y: number, poly: Pt[]) => {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]
+    const [xj, yj] = poly[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+const clipToPoly = (bld: Bld[], poly: Pt[]): Bld[] =>
+  bld.filter((b) =>
+    [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x + b.w, b.y + b.h],
+      [b.x, b.y + b.h],
+    ].every(([x, y]) => inPoly(x, y, poly)),
+  )
+
+const polyArea = (poly: Pt[]) => {
+  let s = 0
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    s += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]
+  return Math.abs(s) / 2
+}
 
 /* детерминированный генератор случайных чисел */
 function mulberry32(a: number) {
@@ -68,8 +122,8 @@ const inner = (p: Params) => ({
   h: p.h - p.setback * 2,
 })
 
-const calcTep = (p: Params, bld: Bld[]): Tep => {
-  const siteArea = p.w * p.h
+const calcTep = (p: Params, bld: Bld[], siteAreaOverride?: number): Tep => {
+  const siteArea = siteAreaOverride ?? p.w * p.h
   const builtArea = bld.reduce((s, b) => s + b.w * b.h, 0)
   const gba = bld.reduce((s, b) => s + b.w * b.h * b.f, 0)
   const fmax = bld.reduce((m, b) => Math.max(m, b.f), 0)
@@ -305,7 +359,22 @@ function landStats(p: Params, els: LandEl[]) {
   return { trees, greenPct: Math.min(100, (green / (p.w * p.h)) * 100), lots, parking }
 }
 
-function PlanSvg({ p, bld, height }: { p: Params; bld: Bld[]; height: number }) {
+function PlanSvg({
+  p,
+  bld,
+  height,
+  poly,
+  satImg,
+}: {
+  p: Params
+  bld: Bld[]
+  height: number
+  poly?: Pt[]
+  satImg?: string
+}) {
+  const path = poly?.length
+    ? `M ${poly.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' L ')} Z`
+    : null
   return (
     <svg
       viewBox={`0 0 ${p.w} ${p.h}`}
@@ -313,8 +382,20 @@ function PlanSvg({ p, bld, height }: { p: Params; bld: Bld[]; height: number }) 
       className="rounded-lg bg-[#F5F7FA]"
       preserveAspectRatio="xMidYMid meet"
     >
-      <rect x={0.5} y={0.5} width={p.w - 1} height={p.h - 1} fill="none" stroke="#1D1D1F" strokeWidth={0.8} />
-      {p.setback > 0 && (
+      {satImg && (
+        <image href={satImg} x={0} y={0} width={p.w} height={p.h} preserveAspectRatio="none" />
+      )}
+      {path ? (
+        <path
+          d={path}
+          fill={satImg ? 'rgba(255,255,255,0.06)' : '#F5F7FA'}
+          stroke="#E84E1B"
+          strokeWidth={1}
+        />
+      ) : (
+        <rect x={0.5} y={0.5} width={p.w - 1} height={p.h - 1} fill="none" stroke="#1D1D1F" strokeWidth={0.8} />
+      )}
+      {p.setback > 0 && !path && (
         <rect
           x={p.setback}
           y={p.setback}
@@ -335,7 +416,7 @@ function PlanSvg({ p, bld, height }: { p: Params; bld: Bld[]; height: number }) 
             height={b.h}
             rx={1}
             fill={b.t === 'tower' ? '#5E5CE6' : '#0071E3'}
-            opacity={0.45 + 0.5 * ((b.f - 1) / Math.max(1, 40 - 1))}
+            opacity={satImg ? 0.9 : 0.45 + 0.5 * ((b.f - 1) / Math.max(1, 40 - 1))}
             stroke="#fff"
             strokeWidth={0.6}
           />
@@ -413,6 +494,154 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const shotRef = useRef<(() => string) | null>(null)
+  const [cn, setCn] = useState('')
+  const [parcel, setParcel] = useState<Parcel | null>(null)
+  const [parcelLoading, setParcelLoading] = useState(false)
+  const [satImg, setSatImg] = useState('')
+  const [satOn, setSatOn] = useState(false)
+  const [satLoading, setSatLoading] = useState(false)
+
+  /* загрузка участка по кадастровому номеру (ПКК Росреестра через прокси) */
+  const loadParcel = async () => {
+    if (!cn.trim()) return
+    setParcelLoading(true)
+    setError(null)
+    try {
+      const res = await cloudCadastre(cn.trim())
+      const feat = res.features?.[0]
+      const geom = feat?.geometry
+      let ring: number[][] = []
+      if (geom?.type === 'Polygon') {
+        ring = (geom.coordinates as number[][][])[0] ?? []
+      } else if (geom?.type === 'MultiPolygon') {
+        const polys = geom.coordinates as number[][][][]
+        ring = polys.reduce(
+          (best, pl) => ((pl[0]?.length ?? 0) > best.length ? pl[0] : best),
+          [] as number[][],
+        )
+      }
+      if (ring.length < 3) throw new Error('empty')
+      const lons = ring.map((c) => c[0])
+      const lats = ring.map((c) => c[1])
+      const minLon = Math.min(...lons)
+      const maxLon = Math.max(...lons)
+      const minLat = Math.min(...lats)
+      const maxLat = Math.max(...lats)
+      const lat0 = (minLat + maxLat) / 2
+      const cos0 = Math.cos((lat0 * Math.PI) / 180)
+      const mx0 = mercX((minLon + maxLon) / 2)
+      const my0 = mercY(lat0)
+      const pts: Pt[] = ring.map(([lon, lat]) => [
+        (mercX(lon) - mx0) * cos0,
+        -(mercY(lat) - my0) * cos0,
+      ])
+      const xs = pts.map((q) => q[0])
+      const ys = pts.map((q) => q[1])
+      const minX = Math.min(...xs)
+      const maxX = Math.max(...xs)
+      const minY = Math.min(...ys)
+      const maxY = Math.max(...ys)
+      const poly: Pt[] = pts.map((q) => [q[0] - minX, q[1] - minY])
+      const attrs = (feat?.properties?.attrs ?? feat?.attrs ?? {}) as Record<string, unknown>
+      const area = typeof attrs.area_value === 'number' ? attrs.area_value : null
+      setParcel({
+        cn: cn.trim(),
+        area,
+        type: String(attrs.util_by_doc ?? attrs.category_type ?? ''),
+        address: String(attrs.address ?? ''),
+        poly,
+        merc: {
+          minX: mercX(minLon),
+          maxX: mercX(maxLon),
+          minY: mercY(minLat),
+          maxY: mercY(maxLat),
+        },
+      })
+      setP((s) => ({ ...s, w: Math.max(10, Math.round(maxX - minX)), h: Math.max(10, Math.round(maxY - minY)) }))
+      setVariants([])
+      setLands([])
+      setSatImg('')
+      setSatOn(false)
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message !== 'empty'
+          ? e.message
+          : 'Участок не найден — проверьте кадастровый номер',
+      )
+    } finally {
+      setParcelLoading(false)
+    }
+  }
+
+  /* спутниковая подложка: тайлы Esri World Imagery → OSM fallback */
+  const loadSat = async () => {
+    if (!parcel) return
+    setSatLoading(true)
+    try {
+      const { minX, maxX, minY, maxY } = parcel.merc
+      const span = Math.max(maxX - minX, maxY - minY)
+      let z = 18
+      const tileM = (zz: number) => (2 * Math.PI * R_E) / Math.pow(2, zz)
+      while (z > 12 && span / tileM(z) > 3.4) z--
+      const t0 = (2 * Math.PI * R_E) / Math.pow(2, z)
+      const tx0 = Math.floor((minX + Math.PI * R_E) / t0)
+      const tx1 = Math.floor((maxX + Math.PI * R_E) / t0)
+      const ty0 = Math.floor((Math.PI * R_E - maxY) / t0)
+      const ty1 = Math.floor((Math.PI * R_E - minY) / t0)
+      const cols = tx1 - tx0 + 1
+      const rows = ty1 - ty0 + 1
+      const canvas = document.createElement('canvas')
+      canvas.width = cols * 256
+      canvas.height = rows * 256
+      const ctx = canvas.getContext('2d')!
+      const hosts = [
+        (tx: number, ty: number) =>
+          `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`,
+        (tx: number, ty: number) => `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`,
+      ]
+      let tainted = false
+      await Promise.all(
+        Array.from({ length: cols * rows }, (_, i) => {
+          const tx = tx0 + (i % cols)
+          const ty = ty0 + Math.floor(i / cols)
+          return new Promise<void>((resolve) => {
+            const img = new Image()
+            img.crossOrigin = 'anonymous'
+            img.onload = () => {
+              ctx.drawImage(img, (tx - tx0) * 256, (ty - ty0) * 256)
+              resolve()
+            }
+            img.onerror = () => {
+              /* fallback на OSM */
+              const img2 = new Image()
+              img2.crossOrigin = 'anonymous'
+              img2.onload = () => {
+                ctx.drawImage(img2, (tx - tx0) * 256, (ty - ty0) * 256)
+                resolve()
+              }
+              img2.onerror = () => resolve()
+              img2.src = hosts[1](tx, ty)
+            }
+            img.src = hosts[0](tx, ty)
+          })
+        }),
+      )
+      /* обрезка до рамки участка внутри тайлов */
+      const offX = (minX + Math.PI * R_E) / t0 - tx0
+      const offY = (Math.PI * R_E - maxY) / t0 - ty0
+      const out = document.createElement('canvas')
+      out.width = Math.max(4, Math.round(((maxX - minX) / t0) * 256))
+      out.height = Math.max(4, Math.round(((maxY - minY) / t0) * 256))
+      out.getContext('2d')!.drawImage(canvas, -offX * 256, -offY * 256)
+      const url = out.toDataURL('image/jpeg', 0.9)
+      if (!tainted) setSatImg(url)
+      setSatOn(true)
+    } catch {
+      setError('Не удалось загрузить спутниковый снимок')
+    } finally {
+      setSatLoading(false)
+    }
+  }
 
   const downloadShot = () => {
     const data = shotRef.current?.()
@@ -439,10 +668,12 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const generate = () => {
     setOpened(null)
     setLands([])
+    const siteArea = parcel ? (parcel.area ?? polyArea(parcel.poly)) : undefined
     const vs = STRATEGIES.map((s) => {
       const rng = mulberry32(seed * 7919 + s.label.length * 131)
-      const bld = s.gen(p, rng)
-      return { label: s.label, bld, tep: calcTep(p, bld) }
+      let bld = s.gen(p, rng)
+      if (parcel) bld = clipToPoly(bld, parcel.poly)
+      return { label: s.label, bld, tep: calcTep(p, bld, siteArea) }
     })
     setVariants(vs)
     setSel(0)
@@ -479,6 +710,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
           label: v.label,
           land: lv?.els ?? [],
           landLabel: lv?.label ?? '',
+          parcel,
         }),
         note:
           `Sзаст ${fmtN(v.tep.builtArea)} м² · НП ${fmtN(v.tep.gba)} м² · эт. до ${v.tep.fmax}` +
@@ -502,15 +734,19 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
         label: string
         land?: LandEl[]
         landLabel?: string
+        parcel?: Parcel
       }
+      const siteArea = data.parcel ? (data.parcel.area ?? polyArea(data.parcel.poly)) : undefined
       setOpened({
         label: r.name,
         p: data.p,
         bld: data.bld,
-        tep: calcTep(data.p, data.bld),
+        tep: calcTep(data.p, data.bld, siteArea),
         land: data.land,
         landLabel: data.landLabel,
       })
+      setParcel(data.parcel ?? null)
+      setCn(data.parcel?.cn ?? '')
       setLands(
         data.land?.length
           ? [{ label: data.landLabel ?? 'Сохранённое', els: data.land, stats: landStats(data.p, data.land) }]
@@ -558,7 +794,62 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     <div className="space-y-5">
       {/* параметры генерации */}
       <div className="rounded-2xl border border-black/5 bg-white p-4">
-        <div className="mb-3 text-sm font-semibold">Параметры участка и генерации</div>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold">Параметры участка и генерации</span>
+          <span className="flex-1" />
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={cn}
+              onChange={(e) => setCn(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadParcel()}
+              placeholder="Кадастровый номер: 77:01:0001001:1234"
+              className={`${inputCls} w-64`}
+            />
+            <button
+              type="button"
+              onClick={loadParcel}
+              disabled={parcelLoading || !cn.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 px-3 py-2 text-sm text-black/70 hover:bg-black/5 disabled:opacity-50"
+            >
+              <MapPin className="h-4 w-4" />
+              {parcelLoading ? 'Загрузка…' : 'Участок'}
+            </button>
+            {parcel && (
+              <button
+                type="button"
+                onClick={() => (satImg ? setSatOn((v) => !v) : loadSat())}
+                disabled={satLoading}
+                title="Спутниковая подложка (Esri World Imagery)"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm ${
+                  satOn ? 'bg-[#0071E3] text-white' : 'border border-black/10 text-black/70 hover:bg-black/5'
+                } disabled:opacity-50`}
+              >
+                <Satellite className="h-4 w-4" />
+                {satLoading ? 'Тайлы…' : 'Спутник'}
+              </button>
+            )}
+          </div>
+        </div>
+        {parcel && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-[#0071E3]/5 px-3 py-2 text-xs text-[#0071E3]">
+            <span className="font-semibold">{parcel.cn}</span>
+            {parcel.area != null && <span>Площадь: {fmtN(parcel.area)} м²</span>}
+            {parcel.type && <span>{parcel.type}</span>}
+            {parcel.address && <span className="text-black/50">{parcel.address}</span>}
+            <button
+              type="button"
+              onClick={() => {
+                setParcel(null)
+                setSatImg('')
+                setSatOn(false)
+              }}
+              className="ml-auto text-black/40 hover:text-red-600"
+            >
+              сбросить
+            </button>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {fields.map((f) => (
             <label key={f.k} className="block">
@@ -725,9 +1016,23 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
               </div>
             </div>
             {view === '2d' ? (
-              <PlanSvg p={cur.p} bld={cur.bld} height={380} />
+              <PlanSvg
+                p={cur.p}
+                bld={cur.bld}
+                height={380}
+                poly={parcel?.poly}
+                satImg={satOn ? satImg : undefined}
+              />
             ) : (
-              <Site3D p={cur.p} bld={cur.bld} land={curLand} height={420} shotRef={shotRef} />
+              <Site3D
+                p={cur.p}
+                bld={cur.bld}
+                land={curLand}
+                height={420}
+                shotRef={shotRef}
+                poly={parcel?.poly}
+                satImg={satOn ? satImg : undefined}
+              />
             )}
             <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-black/50">
               <span className="flex items-center gap-1.5">

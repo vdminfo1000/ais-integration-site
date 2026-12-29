@@ -622,3 +622,22 @@ export async function cloudObjDelete(id: string) {
 export function cloudObjFileUrl(id: string, fid: string): string {
   return `/api/?action=cloud_obj_file&id=${encodeURIComponent(id)}&fid=${encodeURIComponent(fid)}`
 }
+
+/* кадастровый участок через прокси ПКК Росреестра */
+export interface CadastreFeature {
+  geometry?: {
+    type: string
+    coordinates: number[][][] | number[][][][]
+  }
+  properties?: {
+    attrs?: Record<string, unknown>
+    [k: string]: unknown
+  }
+  attrs?: Record<string, unknown>
+}
+
+export async function cloudCadastre(num: string) {
+  return request<{ features: CadastreFeature[] }>(
+    `cloud_cadastre&num=${encodeURIComponent(num)}`,
+  )
+}

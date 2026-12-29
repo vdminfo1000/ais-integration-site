@@ -176,12 +176,17 @@ export function Site3D({
   land,
   height = 440,
   shotRef,
+  poly,
+  satImg,
 }: {
   p: SiteParams3D
   bld: BldGeom[]
   land: LandEl[]
   height?: number
   shotRef?: { current: (() => string) | null }
+  /* контур участка в метрах (0..w × 0..h) и спутниковая подложка */
+  poly?: [number, number][]
+  satImg?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
 
@@ -262,6 +267,32 @@ export function Site3D({
       ground.position.set(0, -0.32, 0)
       ground.receiveShadow = true
       scene.add(ground)
+
+      /* спутниковая подложка по рамке участка */
+      if (satImg) {
+        const satTex = await new THREE.TextureLoader().loadAsync(satImg)
+        satTex.colorSpace = THREE.SRGBColorSpace
+        satTex.anisotropy = 8
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.w, p.h),
+          new THREE.MeshLambertMaterial({ map: satTex }),
+        )
+        plane.rotation.x = -Math.PI / 2
+        plane.position.y = 0.03
+        plane.receiveShadow = true
+        scene.add(plane)
+      }
+
+      /* контур кадастрового участка */
+      if (poly && poly.length >= 3) {
+        const pts = poly.map(([x, y]) => new THREE.Vector3(x - cx, 0.35, y - cz))
+        pts.push(pts[0].clone())
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: 0xe84e1b, linewidth: 2 }),
+        )
+        scene.add(line)
+      }
 
       if (p.setback > 0) {
         const sb = new THREE.Mesh(
@@ -591,7 +622,7 @@ export function Site3D({
       cleanup?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, bld, land, height])
+  }, [p, bld, land, height, satImg, poly])
 
   return (
     <div

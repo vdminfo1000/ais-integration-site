@@ -2993,6 +2993,30 @@ switch ($action) {
         if ($ok === false) respond(500, ['error' => 'Не удалось удалить']);
         respond(200, ['ok' => true]);
 
+    /* ---------------- геопортал: кадастровый участок ---------------- */
+
+    /* Прокси к ПКК Росреестра: по кадастровому номеру — контур, площадь, ВРИ */
+    case 'cloud_cadastre':
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $num = trim((string)($_GET['num'] ?? ''));
+        if (!preg_match('/^\d{1,3}:\d{1,3}:\d{1,10}:\d{1,7}$/', $num)) {
+            respond(400, ['error' => 'Некорректный кадастровый номер — формат КК:КК:КККККК:Н']);
+        }
+        $url = 'https://pkk.rosreestr.ru/api/features/1/' . urlencode($num);
+        $ctx = stream_context_create(['http' => [
+            'timeout' => 15,
+            'header' => "User-Agent: Mozilla/5.0\r\nAccept: application/json\r\n",
+        ], 'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $raw = @file_get_contents($url, false, $ctx);
+        if ($raw === false || $raw === '') {
+            respond(502, ['error' => 'Геопортал Росреестра недоступен']);
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) respond(502, ['error' => 'Некорректный ответ геопортала']);
+        if (empty($data['features'])) respond(404, ['error' => 'Участок не найден']);
+        respond(200, $data);
+
     default:
         respond(404, ['error' => 'Неизвестное действие']);
 }
