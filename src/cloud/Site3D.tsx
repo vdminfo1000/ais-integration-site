@@ -38,8 +38,25 @@ const LAND_STYLE: Record<string, { color: number; h: number }> = {
 
 const CAR_COLORS = [0xe8e8e8, 0x9aa0a6, 0x30343a, 0x2e4a78, 0x8a3030, 0x3c5a3c]
 
-/* фасадная текстура: стены + сетка окон, генерируется на canvas */
-function facadeCanvas(wM: number, hM: number, base: string, win: string): HTMLCanvasElement {
+/* детерминированный хеш для вариативности архитектуры */
+const bhash = (x: number, y: number, f: number, k = 0) => {
+  let h = (Math.round(x) * 73856093) ^ (Math.round(y) * 19349663) ^ (f * 83492791) ^ (k * 2971215073)
+  h ^= h >>> 13
+  h = Math.imul(h, 0x5bd1e995)
+  h ^= h >>> 15
+  return (h >>> 0) / 4294967296
+}
+
+type FacadeOpts = {
+  base: string
+  win: string
+  style: 'panel' | 'glass' | 'accent'
+  accent?: string
+  balconies?: boolean
+}
+
+/* фасадные текстуры современной архитектуры, генерируются на canvas */
+function facadeCanvas(wM: number, hM: number, o: FacadeOpts): HTMLCanvasElement {
   const ppm = 9
   const cw = Math.min(1024, Math.max(64, Math.round(wM * ppm)))
   const ch = Math.min(1024, Math.max(64, Math.round(hM * ppm)))
@@ -47,33 +64,92 @@ function facadeCanvas(wM: number, hM: number, base: string, win: string): HTMLCa
   c.width = cw
   c.height = ch
   const g = c.getContext('2d')!
-  g.fillStyle = base
+  g.fillStyle = o.base
   g.fillRect(0, 0, cw, ch)
   const floorPx = 3 * ppm
-  const winW = 1.7 * ppm
-  const winH = 1.6 * ppm
-  const stepX = 3 * ppm
   const floors = Math.max(1, Math.round(hM / 3))
-  for (let f = 0; f < floors; f++) {
-    const yTop = ch - (f + 1) * floorPx
-    /* поэтажная линия перекрытия */
-    g.fillStyle = 'rgba(0,0,0,0.08)'
-    g.fillRect(0, yTop + floorPx - 1.5, cw, 1.5)
-    for (let x = 1.2 * ppm; x + winW < cw - 0.6 * ppm; x += stepX) {
-      const wy = yTop + (floorPx - winH) / 2
-      g.fillStyle = win
-      g.fillRect(x, wy, winW, winH)
-      /* блик стекла */
-      const gl = 0.05 + Math.random() * 0.18
-      g.fillStyle = `rgba(255,255,255,${gl.toFixed(2)})`
-      g.fillRect(x, wy, winW, winH / 2.2)
+
+  if (o.style === 'glass') {
+    /* витражное остекление: сетка панелей с отражениями */
+    const paneW = 3 * ppm
+    const paneH = floorPx
+    const grad = g.createLinearGradient(0, 0, cw, ch)
+    grad.addColorStop(0, '#31475c')
+    grad.addColorStop(0.5, '#4a6a8a')
+    grad.addColorStop(1, '#2b3e52')
+    g.fillStyle = grad
+    g.fillRect(0, 0, cw, ch)
+    for (let y = 0; y < ch; y += paneH)
+      for (let x = 0; x < cw; x += paneW) {
+        const r = Math.random()
+        g.fillStyle = `rgba(255,255,255,${(r < 0.15 ? 0.28 : r * 0.1).toFixed(2)})`
+        g.fillRect(x + 1, y + 1, paneW - 2, paneH * 0.45)
+      }
+    /* моллионы */
+    g.strokeStyle = 'rgba(20,28,36,0.85)'
+    g.lineWidth = 1.5
+    for (let x = 0; x <= cw; x += paneW) {
+      g.beginPath()
+      g.moveTo(x, 0)
+      g.lineTo(x, ch)
+      g.stroke()
     }
+    for (let y = 0; y <= ch; y += paneH) {
+      g.beginPath()
+      g.moveTo(0, y)
+      g.lineTo(cw, y)
+      g.stroke()
+    }
+  } else {
+    /* панельный фасад: окна + лоджии + акцентные панели */
+    const winW = 1.7 * ppm
+    const winH = 1.6 * ppm
+    const stepX = 3 * ppm
+    /* вертикальные акцентные зоны */
+    if (o.style === 'accent' && o.accent) {
+      let ax = cw * 0.08
+      while (ax < cw * 0.9) {
+        const aw = (4 + Math.random() * 5) * ppm
+        g.fillStyle = o.accent
+        g.fillRect(ax, 0, Math.min(aw, cw - ax), ch)
+        ax += (10 + Math.random() * 14) * ppm
+      }
+    }
+    for (let f = 0; f < floors; f++) {
+      const yTop = ch - (f + 1) * floorPx
+      g.fillStyle = 'rgba(0,0,0,0.08)'
+      g.fillRect(0, yTop + floorPx - 1.5, cw, 1.5)
+      let col = 0
+      for (let x = 1.2 * ppm; x + winW < cw - 0.6 * ppm; x += stepX, col++) {
+        const wy = yTop + (floorPx - winH) / 2
+        /* часть модулей — встроенные лоджии */
+        if (o.balconies && (col + f) % 3 === 0) {
+          g.fillStyle = 'rgba(0,0,0,0.18)'
+          g.fillRect(x - 0.4 * ppm, wy - 0.2 * ppm, winW + 0.8 * ppm, winH + 0.4 * ppm)
+          g.fillStyle = o.win
+          g.fillRect(x - 0.2 * ppm, wy, winW + 0.4 * ppm, winH)
+        } else {
+          g.fillStyle = o.win
+          g.fillRect(x, wy, winW, winH)
+          /* плита балкона */
+          if (o.balconies) {
+            g.fillStyle = 'rgba(255,255,255,0.35)'
+            g.fillRect(x - 0.5 * ppm, wy + winH + 0.5, winW + ppm, 1.5)
+          }
+        }
+        const gl = 0.05 + Math.random() * 0.18
+        g.fillStyle = `rgba(255,255,255,${gl.toFixed(2)})`
+        g.fillRect(x, wy, winW, winH / 2.2)
+      }
+    }
+    /* первый этаж — витринное остекление */
+    g.fillStyle = 'rgba(35,48,60,0.85)'
+    g.fillRect(0, ch - floorPx, cw, floorPx * 0.8)
+    g.fillStyle = 'rgba(255,255,255,0.10)'
+    g.fillRect(0, ch - floorPx, cw, floorPx * 0.3)
   }
-  /* цокольный этаж темнее + вход */
-  g.fillStyle = 'rgba(0,0,0,0.14)'
-  g.fillRect(0, ch - floorPx, cw, floorPx)
   /* лёгкий шум поверхности */
-  for (let i = 0; i < cw * ch * 0.002; i++) {
+  for (let i = 0; i < cw * ch * 0.0015; i++) {
     g.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'
     g.fillRect(Math.random() * cw, Math.random() * ch, 3, 3)
   }
@@ -265,44 +341,202 @@ export function Site3D({
         scene.add(g)
       }
 
-      /* здания: фасады с окнами, крыша с парапетом */
+      /* здания: вариативная современная архитектура */
+      const roofM = new THREE.MeshStandardMaterial({ color: 0x8b929b, roughness: 0.95 })
+      const under = new THREE.MeshStandardMaterial({ color: 0x777d85, roughness: 1 })
+      const parapetM = new THREE.MeshStandardMaterial({ color: 0xaab0b8, roughness: 0.9 })
+      const corniceM = new THREE.MeshStandardMaterial({ color: 0xe8e3d8, roughness: 0.8 })
+      const podiumM = new THREE.MeshStandardMaterial({ color: 0x6d6f75, roughness: 0.85 })
+      const ACCENTS = ['#c96f3a', '#3a5a7c', '#7c4a3a', '#4a6b4a']
+
+      const mkFacade = (wM: number, hgt: number, o: FacadeOpts) => {
+        const t = new THREE.CanvasTexture(facadeCanvas(wM, hgt, o))
+        t.colorSpace = THREE.SRGBColorSpace
+        t.anisotropy = 4
+        return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 })
+      }
+
+      const addBlock = (
+        w: number,
+        hgt: number,
+        d: number,
+        x: number,
+        z: number,
+        y0: number,
+        o: FacadeOpts,
+      ) => {
+        const sideD = mkFacade(d, hgt, o)
+        const sideW = mkFacade(w, hgt, o)
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, d), [
+          sideD,
+          sideD,
+          roofM,
+          under,
+          sideW,
+          sideW,
+        ])
+        m.position.set(x, y0 + hgt / 2, z)
+        m.castShadow = true
+        m.receiveShadow = true
+        scene.add(m)
+        const par = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.6, d + 0.5), parapetM)
+        par.position.set(x, y0 + hgt + 0.3, z)
+        par.castShadow = true
+        scene.add(par)
+      }
+
+      const addCornice = (w: number, d: number, x: number, z: number, y: number) => {
+        const c = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.45, d + 0.7), corniceM)
+        c.position.set(x, y, z)
+        c.castShadow = true
+        scene.add(c)
+      }
+
       for (const b of bld) {
         const hgt = Math.max(3, b.f * 3)
-        const base = b.t === 'tower' ? '#b7bfc9' : '#dcd5c8'
-        const win = b.t === 'tower' ? '#22313f' : '#31404f'
-        const mkTex = (wM: number) => {
-          const t = new THREE.CanvasTexture(facadeCanvas(wM, hgt, base, win))
-          t.colorSpace = THREE.SRGBColorSpace
-          t.anisotropy = 4
-          return t
+        const x = b.x - cx + b.w / 2
+        const z = b.y - cz + b.h / 2
+        const v = bhash(b.x, b.y, b.f)
+        const v2 = bhash(b.x, b.y, b.f, 1)
+        const accent = ACCENTS[Math.floor(v2 * ACCENTS.length)]
+
+        /* стилобат-подиум под частью зданий */
+        let y0 = 0
+        if ((b.t === 'tower' && v2 < 0.6) || (b.t === 'slab' && v2 < 0.2)) {
+          const pw = b.w + 4
+          const pd = b.h + 4
+          const ph = 6
+          const pod = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), podiumM)
+          pod.position.set(x, ph / 2, z)
+          pod.castShadow = true
+          pod.receiveShadow = true
+          scene.add(pod)
+          /* витринная лента по периметру подиума */
+          const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(pw + 0.15, ph * 0.55, pd + 0.15),
+            new THREE.MeshStandardMaterial({
+              color: 0x2c3a48,
+              roughness: 0.25,
+              metalness: 0.3,
+            }),
+          )
+          strip.position.set(x, ph * 0.52, z)
+          scene.add(strip)
+          y0 = ph
         }
-        const sideD = new THREE.MeshStandardMaterial({ map: mkTex(b.h), roughness: 0.85 })
-        const sideW = new THREE.MeshStandardMaterial({ map: mkTex(b.w), roughness: 0.85 })
-        const roofM = new THREE.MeshStandardMaterial({ color: 0x8b929b, roughness: 0.95 })
-        const under = new THREE.MeshStandardMaterial({ color: 0x777d85, roughness: 1 })
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(b.w, hgt, b.h),
-          [sideD, sideD, roofM, under, sideW, sideW],
-        )
-        body.position.set(b.x - cx + b.w / 2, hgt / 2, b.y - cz + b.h / 2)
-        body.castShadow = true
-        body.receiveShadow = true
-        scene.add(body)
-        /* парапет */
-        const parapet = new THREE.Mesh(
-          new THREE.BoxGeometry(b.w + 0.5, 0.6, b.h + 0.5),
-          new THREE.MeshStandardMaterial({ color: 0xaab0b8, roughness: 0.9 }),
-        )
-        parapet.position.set(body.position.x, hgt + 0.3, body.position.z)
-        parapet.castShadow = true
-        scene.add(parapet)
-        /* техэтаж на крыше у башен */
+
         if (b.t === 'tower') {
+          if (v < 0.35) {
+            /* витражная башня */
+            addBlock(b.w, hgt, b.h, x, z, y0, {
+              base: '#3a4f66',
+              win: '#1c2833',
+              style: 'glass',
+            })
+            /* светлый венчающий объём */
+            const crown = new THREE.Mesh(
+              new THREE.BoxGeometry(b.w * 0.8, 2.2, b.h * 0.8),
+              new THREE.MeshStandardMaterial({ color: 0xdfe5ea, roughness: 0.6 }),
+            )
+            crown.position.set(x, y0 + hgt + 1.4, z)
+            crown.castShadow = true
+            scene.add(crown)
+          } else if (v < 0.7 && b.f >= 8) {
+            /* ступенчатая башня: верхний объём сужен */
+            const hLow = Math.round(hgt * 0.68)
+            const hTop = hgt - hLow
+            const inset = Math.min(b.w, b.h) * 0.18
+            addBlock(b.w, hLow, b.h, x, z, y0, {
+              base: '#b7bfc9',
+              win: '#22313f',
+              style: 'panel',
+              balconies: true,
+            })
+            addCornice(b.w, b.h, x, z, y0 + hLow + 0.2)
+            addBlock(
+              b.w - inset * 2,
+              hTop,
+              b.h - inset * 2,
+              x,
+              z,
+              y0 + hLow,
+              { base: '#cfd5dc', win: '#22313f', style: 'glass' },
+            )
+          } else {
+            /* башня с акцентными зонами и карнизом */
+            addBlock(b.w, hgt, b.h, x, z, y0, {
+              base: '#b7bfc9',
+              win: '#22313f',
+              style: 'accent',
+              accent,
+              balconies: true,
+            })
+            addCornice(b.w, b.h, x, z, y0 + hgt * 0.62)
+          }
+        } else {
+          /* секции */
+          if (v < 0.32) {
+            /* акцентные вертикальные панели + карниз */
+            addBlock(b.w, hgt, b.h, x, z, y0, {
+              base: '#dcd5c8',
+              win: '#31404f',
+              style: 'accent',
+              accent,
+              balconies: true,
+            })
+            addCornice(b.w, b.h, x, z, y0 + hgt * 0.66)
+          } else if (v < 0.6) {
+            /* лоджии-рифмы, двухцветный торец */
+            addBlock(b.w, hgt, b.h, x, z, y0, {
+              base: '#d8d2c6',
+              win: '#2c3d4c',
+              style: 'panel',
+              balconies: true,
+            })
+          } else if (v < 0.8 && b.f >= 9) {
+            /* ступенчатый торец: верхние этажи укорочены */
+            const hLow = Math.round(hgt * 0.75)
+            const hTop = hgt - hLow
+            addBlock(b.w, hLow, b.h, x, z, y0, {
+              base: '#dcd5c8',
+              win: '#31404f',
+              style: 'panel',
+              balconies: true,
+            })
+            addCornice(b.w, b.h, x, z, y0 + hLow + 0.2)
+            addBlock(
+              b.w * 0.55,
+              hTop,
+              b.h,
+              x + b.w * 0.16,
+              z,
+              y0 + hLow,
+              { base: '#e4ddd0', win: '#31404f', style: 'panel', balconies: true },
+            )
+          } else {
+            addBlock(b.w, hgt, b.h, x, z, y0, {
+              base: '#dcd5c8',
+              win: '#31404f',
+              style: 'panel',
+            })
+          }
+        }
+
+        /* техпомещение / шахта лифта на кровле */
+        if (v2 > 0.35) {
           const tech = new THREE.Mesh(
-            new THREE.BoxGeometry(b.w * 0.35, 1.6, b.h * 0.35),
+            new THREE.BoxGeometry(
+              Math.min(b.w * 0.3, 7),
+              1.8,
+              Math.min(b.h * 0.4, 6),
+            ),
             new THREE.MeshStandardMaterial({ color: 0x9aa1a9, roughness: 0.9 }),
           )
-          tech.position.set(body.position.x, hgt + 1.1, body.position.z)
+          tech.position.set(
+            x + (v - 0.5) * b.w * 0.3,
+            y0 + hgt + 0.9,
+            z + (v2 - 0.5) * b.h * 0.25,
+          )
           tech.castShadow = true
           scene.add(tech)
         }
