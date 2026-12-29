@@ -428,30 +428,44 @@ function PlanSvg({
   height,
   poly,
   satImg,
+  satBox,
 }: {
   p: Params
   bld: Bld[]
   height: number
   poly?: Pt[]
   satImg?: string
+  satBox?: { x: number; y: number; w: number; h: number } | null
 }) {
   const path = poly?.length
     ? `M ${poly.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' L ')} Z`
     : null
-  /* рамка отображения — по контуру участка, а не по полям W/H */
+  /* рамка отображения — по контуру участка, а не по полям W/H;
+     со спутником — по рамке снимка (контекст вокруг участка) */
   const bx = poly?.length ? Math.min(...poly.map((q) => q[0])) : 0
   const by = poly?.length ? Math.min(...poly.map((q) => q[1])) : 0
   const bw = poly?.length ? Math.max(...poly.map((q) => q[0])) - bx : p.w
   const bh = poly?.length ? Math.max(...poly.map((q) => q[1])) - by : p.h
+  const vx = satImg && satBox ? satBox.x : bx
+  const vy = satImg && satBox ? satBox.y : by
+  const vw = satImg && satBox ? satBox.w : bw
+  const vh = satImg && satBox ? satBox.h : bh
   return (
     <svg
-      viewBox={`${bx} ${by} ${bw} ${bh}`}
+      viewBox={`${vx} ${vy} ${vw} ${vh}`}
       style={{ width: '100%', height }}
       className="rounded-lg bg-[#F5F7FA]"
       preserveAspectRatio="xMidYMid meet"
     >
       {satImg && (
-        <image href={satImg} x={bx} y={by} width={bw} height={bh} preserveAspectRatio="none" />
+        <image
+          href={satImg}
+          x={satBox ? satBox.x : bx}
+          y={satBox ? satBox.y : by}
+          width={satBox ? satBox.w : bw}
+          height={satBox ? satBox.h : bh}
+          preserveAspectRatio="none"
+        />
       )}
       {path ? (
         <path
@@ -566,6 +580,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [parcel, setParcel] = useState<Parcel | null>(null)
   const [parcelLoading, setParcelLoading] = useState(false)
   const [satImg, setSatImg] = useState('')
+  const [satBox, setSatBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const [satOn, setSatOn] = useState(false)
   const [satLoading, setSatLoading] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
@@ -648,6 +663,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
       setVariants([])
       setLands([])
       setSatImg('')
+      setSatBox(null)
       setSatOn(false)
       setStep(2)
     } catch (e) {
@@ -667,15 +683,22 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     setSatLoading(true)
     try {
       const { minX, maxX, minY, maxY } = parcel.merc
-      const span = Math.max(maxX - minX, maxY - minY)
+      /* регион снимка — рамка участка, расширенная в ~3,4 раза */
+      const gx = (maxX - minX) * 1.2
+      const gy = (maxY - minY) * 1.2
+      const rminX = minX - gx
+      const rmaxX = maxX + gx
+      const rminY = minY - gy
+      const rmaxY = maxY + gy
+      const span = Math.max(rmaxX - rminX, rmaxY - rminY)
       let z = 18
       const tileM = (zz: number) => (2 * Math.PI * R_E) / Math.pow(2, zz)
-      while (z > 12 && span / tileM(z) > 3.4) z--
+      while (z > 11 && span / tileM(z) > 4.6) z--
       const t0 = (2 * Math.PI * R_E) / Math.pow(2, z)
-      const tx0 = Math.floor((minX + Math.PI * R_E) / t0)
-      const tx1 = Math.floor((maxX + Math.PI * R_E) / t0)
-      const ty0 = Math.floor((Math.PI * R_E - maxY) / t0)
-      const ty1 = Math.floor((Math.PI * R_E - minY) / t0)
+      const tx0 = Math.floor((rminX + Math.PI * R_E) / t0)
+      const tx1 = Math.floor((rmaxX + Math.PI * R_E) / t0)
+      const ty0 = Math.floor((Math.PI * R_E - rmaxY) / t0)
+      const ty1 = Math.floor((Math.PI * R_E - rminY) / t0)
       const cols = tx1 - tx0 + 1
       const rows = ty1 - ty0 + 1
       const canvas = document.createElement('canvas')
@@ -714,14 +737,25 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
           })
         }),
       )
-      /* обрезка до рамки участка внутри тайлов */
-      const offX = (minX + Math.PI * R_E) / t0 - tx0
-      const offY = (Math.PI * R_E - maxY) / t0 - ty0
-      const out = document.createElement('canvas')
-      out.width = Math.max(4, Math.round(((maxX - minX) / t0) * 256))
-      out.height = Math.max(4, Math.round(((maxY - minY) / t0) * 256))
-      out.getContext('2d')!.drawImage(canvas, -offX * 256, -offY * 256)
-      const url = out.toDataURL('image/jpeg', 0.9)
+      /* холст без обрезки — снимок покрывает регион вокруг участка */
+      const cMinX = tx0 * t0 - Math.PI * R_E
+      const cMaxX = (tx0 + cols) * t0 - Math.PI * R_E
+      const cMaxY = Math.PI * R_E - ty0 * t0
+      const cMinY = Math.PI * R_E - (ty0 + rows) * t0
+      /* рамка снимка в локальных метрах участка (y=0 — северная кромка) */
+      const lat0 = (2 * Math.atan(Math.exp(((minY + maxY) / 2) / R_E)) - Math.PI / 2) * (180 / Math.PI)
+      const cos0 = Math.cos((lat0 * Math.PI) / 180)
+      const mx0 = (minX + maxX) / 2
+      const my0 = (minY + maxY) / 2
+      const pMinX = Math.min(...parcel.poly.map((q) => q[0]))
+      const pMinY = Math.min(...parcel.poly.map((q) => q[1]))
+      setSatBox({
+        x: (cMinX - mx0) * cos0 - pMinX,
+        y: -(cMaxY - my0) * cos0 - pMinY,
+        w: (cMaxX - cMinX) * cos0,
+        h: (cMaxY - cMinY) * cos0,
+      })
+      const url = canvas.toDataURL('image/jpeg', 0.9)
       if (!tainted) setSatImg(url)
       setSatOn(true)
     } catch {
@@ -954,6 +988,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
               onClick={() => {
                 setParcel(null)
                 setSatImg('')
+                setSatBox(null)
                 setSatOn(false)
                 setVariants([])
                 setStep(1)
@@ -1127,6 +1162,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 height={150}
                 poly={parcel?.poly}
                 satImg={satOn ? satImg : undefined}
+                satBox={satBox}
               />
               <div className="mt-2 flex items-center justify-between">
                 <div className="text-sm font-semibold">{v.label}</div>
@@ -1249,6 +1285,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 height={380}
                 poly={parcel?.poly}
                 satImg={satOn ? satImg : undefined}
+                satBox={satBox}
               />
             ) : (
               <Site3D
@@ -1259,6 +1296,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 shotRef={shotRef}
                 poly={parcel?.poly}
                 satImg={satOn ? satImg : undefined}
+                satBox={satBox}
               />
             )}
             <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-black/50">

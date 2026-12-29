@@ -179,6 +179,7 @@ export function Site3D({
   shotRef,
   poly,
   satImg,
+  satBox,
 }: {
   p: SiteParams3D
   bld: BldGeom[]
@@ -188,6 +189,7 @@ export function Site3D({
   /* контур участка в метрах (0..w × 0..h) и спутниковая подложка */
   poly?: [number, number][]
   satImg?: string
+  satBox?: { x: number; y: number; w: number; h: number } | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const zoomFn = useRef<((dir: 1 | -1) => void) | null>(null)
@@ -302,17 +304,19 @@ export function Site3D({
         scene.add(siteSlab)
       }
 
-      /* спутниковая подложка по рамке участка */
+      /* спутниковая подложка — регион вокруг участка до горизонта */
       if (satImg) {
         const satTex = await new THREE.TextureLoader().loadAsync(satImg)
         satTex.colorSpace = THREE.SRGBColorSpace
         satTex.anisotropy = 8
+        const sw = satBox?.w ?? p.w
+        const sh = satBox?.h ?? p.h
         const plane = new THREE.Mesh(
-          new THREE.PlaneGeometry(p.w, p.h),
+          new THREE.PlaneGeometry(sw, sh),
           new THREE.MeshLambertMaterial({ map: satTex }),
         )
         plane.rotation.x = -Math.PI / 2
-        plane.position.y = 0.03
+        plane.position.set(satBox ? satBox.x + sw / 2 - cx : 0, 0.03, satBox ? satBox.y + sh / 2 - cz : 0)
         plane.receiveShadow = true
         scene.add(plane)
       }
@@ -673,7 +677,7 @@ export function Site3D({
       cleanup?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, bld, land, height, satImg, poly])
+  }, [p, bld, land, height, satImg, satBox, poly])
 
   return (
     <div
