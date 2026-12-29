@@ -208,6 +208,9 @@ export function Site3D({
       const THREE = await import('three')
       const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
       const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js')
+      const { EffectComposer, RenderPass, EffectPass, VignetteEffect } =
+        await import('postprocessing')
+      const { N8AOPass } = await import('n8ao')
       if (disposed || !ref.current) return
       const el = ref.current
 
@@ -364,6 +367,21 @@ export function Site3D({
         scene.add(sb)
       }
 
+      /* матрицы инстансинга: объёмные окна, рамы, балконы, фонари */
+      const winI: THREE.Matrix4[] = []
+      const frmI: THREE.Matrix4[] = []
+      const balI: THREE.Matrix4[] = []
+      const ralI: THREE.Matrix4[] = []
+      const poleI: THREE.Matrix4[] = []
+      const headI: THREE.Matrix4[] = []
+      const dum = new THREE.Object3D()
+      const putM = (arr: THREE.Matrix4[], x: number, y: number, z: number, ry: number) => {
+        dum.position.set(x, y, z)
+        dum.rotation.set(0, ry, 0)
+        dum.updateMatrix()
+        arr.push(dum.matrix.clone())
+      }
+
       /* благоустройство — плоские элементы */
       for (const e of land) {
         if (e.t === 'tree') continue
@@ -410,6 +428,19 @@ export function Site3D({
             scene.add(car)
           }
         }
+
+        /* уличные фонари вдоль дорожек и проездов */
+        if (e.t === 'path' || e.t === 'drive') {
+          const horiz = e.w >= e.h
+          const n = Math.max(1, Math.floor((horiz ? e.w : e.h) / 14))
+          for (let i = 0; i < n; i++) {
+            const t = (i + 0.5) / n
+            const px = horiz ? e.x - cx + t * e.w : e.x - cx + 0.5
+            const pz = horiz ? e.y - cz + 0.5 : e.y - cz + t * e.h
+            putM(poleI, px, 3.4, pz, 0)
+            putM(headI, px + (horiz ? 0 : 0.55), 6.75, pz + (horiz ? 0.55 : 0), horiz ? 0 : Math.PI / 2)
+          }
+        }
       }
 
       /* деревья: ствол + крона из двух шаров */
@@ -439,6 +470,59 @@ export function Site3D({
       const corniceM = new THREE.MeshStandardMaterial({ color: 0xe8e3d8, roughness: 0.8 })
       const podiumM = new THREE.MeshStandardMaterial({ color: 0x6d6f75, roughness: 0.85 })
       const ACCENTS = ['#c96f3a', '#3a5a7c', '#7c4a3a', '#4a6b4a']
+      /* материалы объёмных деталей фасада */
+      const glassM = new THREE.MeshStandardMaterial({
+        color: 0x16222e,
+        roughness: 0.12,
+        metalness: 0.55,
+        envMapIntensity: 1.5,
+      })
+      const frameM = new THREE.MeshStandardMaterial({ color: 0xd9d5cc, roughness: 0.7 })
+      const balcM = new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.9 })
+      const canopyM = new THREE.MeshStandardMaterial({
+        color: 0x2e3338,
+        roughness: 0.4,
+        metalness: 0.5,
+      })
+
+      /* объёмный оконный рельеф на 4 фасадах блока: рама + стеклопакет,
+         балконные плиты со стеклянным ограждением для жилых */
+      const collectRelief = (
+        w: number,
+        hgt: number,
+        d: number,
+        x: number,
+        z: number,
+        y0: number,
+        balcony: boolean,
+      ) => {
+        const floors = Math.max(1, Math.round(hgt / 3))
+        const faces = [
+          { len: w, nx: 0, nz: 1, ox: x, oz: z + d / 2, ry: 0 },
+          { len: w, nx: 0, nz: -1, ox: x, oz: z - d / 2, ry: Math.PI },
+          { len: d, nx: 1, nz: 0, ox: x + w / 2, oz: z, ry: Math.PI / 2 },
+          { len: d, nx: -1, nz: 0, ox: x - w / 2, oz: z, ry: -Math.PI / 2 },
+        ]
+        for (const fc of faces) {
+          const tanX = Math.abs(fc.nz)
+          const cols = Math.max(0, Math.floor((fc.len - 2.4) / 3))
+          for (let fl = 1; fl < floors; fl++) {
+            const wy = y0 + fl * 3 + 1.55
+            const fy = y0 + fl * 3
+            for (let c = 0; c < cols; c++) {
+              const off = -fc.len / 2 + 1.2 + c * 3 + 1.5
+              const ax = fc.ox + off * tanX
+              const az = fc.oz + off * (1 - tanX)
+              putM(frmI, ax + fc.nx * 0.07, wy, az + fc.nz * 0.07, fc.ry)
+              putM(winI, ax + fc.nx * 0.1, wy, az + fc.nz * 0.1, fc.ry)
+              if (balcony && (c + fl) % 3 === 0) {
+                putM(balI, ax + fc.nx * 0.62, fy + 0.1, az + fc.nz * 0.62, fc.ry)
+                putM(ralI, ax + fc.nx * 1.22, fy + 0.62, az + fc.nz * 1.22, fc.ry)
+              }
+            }
+          }
+        }
+      }
 
       const mkFacade = (wM: number, hgt: number, o: FacadeOpts) => {
         const t = new THREE.CanvasTexture(facadeCanvas(wM, hgt, o))
@@ -474,6 +558,8 @@ export function Site3D({
         par.position.set(x, y0 + hgt + 0.3, z)
         par.castShadow = true
         scene.add(par)
+        /* объёмные окна и балконы — на нестеклянных фасадах */
+        if (o.style !== 'glass') collectRelief(w, hgt, d, x, z, y0, !!o.balconies)
       }
 
       const addCornice = (w: number, d: number, x: number, z: number, y: number) => {
@@ -555,6 +641,14 @@ export function Site3D({
               scene.add(crown)
             }
           }
+          /* входная группа стилобата — витражная дверь и козырёк */
+          const doorP = new THREE.Mesh(new THREE.BoxGeometry(3.6, podH * 0.62, 0.16), glassM)
+          doorP.position.set(x, podH * 0.33, z + b.h / 2 + 0.1)
+          scene.add(doorP)
+          const canP = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.22, 2.4), canopyM)
+          canP.position.set(x, podH * 0.66, z + b.h / 2 + 1.15)
+          canP.castShadow = true
+          scene.add(canP)
           continue
         }
 
@@ -699,6 +793,16 @@ export function Site3D({
           }
         }
 
+        /* входная группа: витражная дверь + консольный козырёк */
+        const faceZ = z + b.h / 2 + (y0 > 0 ? 2.05 : 0.06)
+        const door = new THREE.Mesh(new THREE.BoxGeometry(3, 2.9, 0.12), glassM)
+        door.position.set(x, 1.5, faceZ)
+        scene.add(door)
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.2, 2.2), canopyM)
+        canopy.position.set(x, 3.2, faceZ + 1.05)
+        canopy.castShadow = true
+        scene.add(canopy)
+
         /* техпомещение / шахта лифта на кровле */
         if (v2 > 0.35) {
           const tech = new THREE.Mesh(
@@ -719,9 +823,52 @@ export function Site3D({
         }
       }
 
+      /* объёмные детали — инстансингом: один draw call на тип элемента */
+      const mkInst = (
+        geo: THREE.BufferGeometry,
+        mat: THREE.Material,
+        list: THREE.Matrix4[],
+      ) => {
+        if (!list.length) return
+        const im = new THREE.InstancedMesh(geo, mat, list.length)
+        list.forEach((m, i) => im.setMatrixAt(i, m))
+        im.instanceMatrix.needsUpdate = true
+        im.castShadow = true
+        im.receiveShadow = true
+        scene.add(im)
+      }
+      mkInst(new THREE.BoxGeometry(1.95, 1.85, 0.14), frameM, frmI)
+      mkInst(new THREE.BoxGeometry(1.7, 1.6, 0.12), glassM, winI)
+      mkInst(new THREE.BoxGeometry(2.6, 0.16, 1.3), balcM, balI)
+      mkInst(new THREE.BoxGeometry(2.6, 0.95, 0.06), glassM, ralI)
+      mkInst(new THREE.CylinderGeometry(0.07, 0.11, 6.8, 6), canopyM, poleI)
+      mkInst(
+        new THREE.BoxGeometry(0.36, 0.14, 1.5),
+        new THREE.MeshStandardMaterial({
+          color: 0x2e3338,
+          emissive: 0xffe9b8,
+          emissiveIntensity: 0.9,
+          roughness: 0.5,
+        }),
+        headI,
+      )
+
+      /* постобработка: ambient occlusion N8AO + MSAA + лёгкая виньетка */
+      const composer = new EffectComposer(renderer, { multisampling: 4 })
+      composer.addPass(new RenderPass(scene, cam))
+      const aoPass = new N8AOPass(scene, cam, el.clientWidth || 800, el.clientHeight || height)
+      aoPass.configuration.aoRadius = 2.2
+      aoPass.configuration.distanceFalloff = 1
+      aoPass.configuration.intensity = 3.2
+      aoPass.configuration.halfRes = true
+      composer.addPass(aoPass)
+      composer.addPass(
+        new EffectPass(cam, new VignetteEffect({ offset: 0.18, darkness: 0.32 })),
+      )
+
       if (shotRef)
         shotRef.current = () => {
-          renderer.render(scene, cam)
+          composer.render()
           return renderer.domElement.toDataURL('image/png')
         }
 
@@ -732,6 +879,7 @@ export function Site3D({
         cam.aspect = w / h
         cam.updateProjectionMatrix()
         renderer.setSize(w, h)
+        composer.setSize(w, h)
       })
       ro.observe(el)
 
@@ -739,7 +887,7 @@ export function Site3D({
       const loop = () => {
         if (disposed) return
         controls.update()
-        renderer.render(scene, cam)
+        composer.render()
         raf = requestAnimationFrame(loop)
       }
       loop()
@@ -757,6 +905,7 @@ export function Site3D({
           }
         })
         pmrem.dispose()
+        composer.dispose()
         renderer.dispose()
         renderer.domElement.remove()
         if (shotRef) shotRef.current = null
