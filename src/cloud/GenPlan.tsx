@@ -22,6 +22,7 @@ import {
 } from './api'
 import { Site3D, type LandEl } from './Site3D'
 import { genplanIfc } from './ifc'
+import { parseSpecText } from './textToSpec'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -138,7 +139,7 @@ function mulberry32(a: number) {
   }
 }
 
-type Params = {
+export type Params = {
   w: number
   h: number
   setback: number
@@ -420,7 +421,7 @@ const LAND_STRATEGIES = [
 
 /* ---------- размещение заданных зданий внутри контура участка ---------- */
 
-type Spec = {
+export type Spec = {
   /* house — жилой дом, office — офисное здание, school — школа, kinder — детский сад */
   type: 'house' | 'office' | 'school' | 'kinder'
   /* для house/office: section — секция, tower — одиночная башня,
@@ -969,6 +970,23 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     { ...newSpec(), w: 60, qty: 2 },
     { ...newSpec(), form: 'podium', w: 70, h: 40, fmin: 17, fmax: 25 },
   ])
+  const [specText, setSpecText] = useState('')
+  const [specNote, setSpecNote] = useState('')
+
+  /* «генерация по описанию»: русский текст → таблица Spec + параметры */
+  const applySpecText = () => {
+    const r = parseSpecText(specText)
+    if (!r.specs.length && !Object.keys(r.params).length) {
+      setSpecNote('Не удалось распознать — попробуйте формулировку вида «две башни 17-25 эт, секция 60х14»')
+      return
+    }
+    if (r.specs.length) setSpecs(r.specs.map((s) => ({ ...newSpec(), ...s })))
+    if (Object.keys(r.params).length) setP((s) => ({ ...s, ...r.params }))
+    setSpecNote(
+      `Распознано объектов: ${r.specs.length}` +
+        (r.unparsed.length ? ` · не понято: «${r.unparsed.join('; ')}»` : ''),
+    )
+  }
 
   /* загрузка участка по кадастровому номеру (ПКК Росреестра через прокси) */
   const loadParcel = async () => {
@@ -1467,6 +1485,31 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 {satLoading ? 'Тайлы…' : 'Спутник'}
               </button>
             )}
+          </div>
+
+          {/* генерация по текстовому описанию */}
+          <div className="mb-3 rounded-xl border border-dashed border-[#0071E3]/30 bg-[#0071E3]/[0.03] p-3">
+            <div className="mb-1.5 text-xs font-semibold text-black/60">
+              Генерация по описанию — опишите застройку текстом
+            </div>
+            <textarea
+              rows={2}
+              value={specText}
+              onChange={(e) => setSpecText(e.target.value)}
+              placeholder="Например: две башни 17-25 эт, секция 60х14 этажей 9-12, школа на 550, детсад на 200, общий двор, отступ 6"
+              className={inputCls + ' resize-y text-[13px]'}
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={applySpecText}
+                disabled={!specText.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0066CC] disabled:opacity-40"
+              >
+                Разобрать в параметры
+              </button>
+              {specNote && <span className="text-[11px] text-black/50">{specNote}</span>}
+            </div>
           </div>
 
           {/* тип двора */}
