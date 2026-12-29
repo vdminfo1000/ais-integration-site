@@ -56,15 +56,23 @@ const inPoly = (x: number, y: number, poly: Pt[]) => {
   return inside
 }
 
-const clipToPoly = (bld: Bld[], poly: Pt[]): Bld[] =>
-  bld.filter((b) =>
-    [
-      [b.x, b.y],
-      [b.x + b.w, b.y],
-      [b.x + b.w, b.y + b.h],
-      [b.x, b.y + b.h],
-    ].every(([x, y]) => inPoly(x, y, poly)),
-  )
+/* здание удовлетворяет отступу s от границы участка:
+   прямоугольник, расширенный на s, целиком внутри контура
+   (4 угла + 4 середины сторон) */
+const fitsSetback = (b: { x: number; y: number; w: number; h: number }, s: number, poly: Pt[]) =>
+  [
+    [b.x - s, b.y - s],
+    [b.x + b.w + s, b.y - s],
+    [b.x + b.w + s, b.y + b.h + s],
+    [b.x - s, b.y + b.h + s],
+    [b.x + b.w / 2, b.y - s],
+    [b.x + b.w + s, b.y + b.h / 2],
+    [b.x + b.w / 2, b.y + b.h + s],
+    [b.x - s, b.y + b.h / 2],
+  ].every(([x, y]) => inPoly(x, y, poly))
+
+const clipToPoly = (bld: Bld[], poly: Pt[], setback = 0): Bld[] =>
+  bld.filter((b) => fitsSetback(b, setback, poly))
 
 const polyArea = (poly: Pt[]) => {
   let s = 0
@@ -367,15 +375,8 @@ function placeBuildings(
     .sort((a, b) => b.w * b.h - a.w * a.h)
   const placed: Bld[] = []
   const fits = (x: number, y: number, w: number, h: number) => {
-    const m = margin * 0.5
-    for (const [px, py] of [
-      [x + m, y + m],
-      [x + w - m, y + m],
-      [x + w - m, y + h - m],
-      [x + m, y + h - m],
-      [x + w / 2, y + h / 2],
-    ])
-      if (!inPoly(px, py, poly)) return false
+    /* отступ от границы участка — расширенный на margin прямоугольник внутри контура */
+    if (!fitsSetback({ x, y, w, h }, margin, poly)) return false
     for (const b of placed)
       if (
         !(x + w + dist <= b.x || b.x + b.w + dist <= x || y + h + dist <= b.y || b.y + b.h + dist <= y)
@@ -776,7 +777,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
       vs = STRATEGIES.map((s) => {
         const rng = mulberry32(seed * 7919 + s.label.length * 131)
         let bld = s.gen(p, rng)
-        if (parcel) bld = clipToPoly(bld, parcel.poly)
+        if (parcel) bld = clipToPoly(bld, parcel.poly, p.setback)
         return { label: s.label, bld, tep: calcTep(p, bld, siteArea) }
       })
     }
