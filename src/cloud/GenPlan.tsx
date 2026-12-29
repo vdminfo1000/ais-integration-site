@@ -337,6 +337,70 @@ const LAND_STRATEGIES = [
   { label: 'Утилитарный', gen: landUtility },
 ]
 
+/* ---------- размещение заданных зданий внутри контура участка ---------- */
+
+type Spec = {
+  type: 'slab' | 'tower'
+  w: number
+  h: number
+  fmin: number
+  fmax: number
+  qty: number
+}
+
+/* жадный размещатель: сортировка по площади, случайные позиции, повороты,
+   проверка всех углов внутри полигона + разрывы между зданиями */
+function placeBuildings(
+  specs: Spec[],
+  poly: Pt[],
+  dist: number,
+  margin: number,
+  seed: number,
+): Bld[] {
+  const rng = mulberry32(seed)
+  const minX = Math.min(...poly.map((q) => q[0]))
+  const maxX = Math.max(...poly.map((q) => q[0]))
+  const minY = Math.min(...poly.map((q) => q[1]))
+  const maxY = Math.max(...poly.map((q) => q[1]))
+  const items = specs
+    .flatMap((s) => Array(Math.max(0, Math.round(s.qty))).fill(s))
+    .sort((a, b) => b.w * b.h - a.w * a.h)
+  const placed: Bld[] = []
+  const fits = (x: number, y: number, w: number, h: number) => {
+    const m = margin * 0.5
+    for (const [px, py] of [
+      [x + m, y + m],
+      [x + w - m, y + m],
+      [x + w - m, y + h - m],
+      [x + m, y + h - m],
+      [x + w / 2, y + h / 2],
+    ])
+      if (!inPoly(px, py, poly)) return false
+    for (const b of placed)
+      if (
+        !(x + w + dist <= b.x || b.x + b.w + dist <= x || y + h + dist <= b.y || b.y + b.h + dist <= y)
+      )
+        return false
+    return true
+  }
+  for (const it of items) {
+    const f = it.fmin + Math.floor(rng() * Math.max(1, it.fmax - it.fmin + 1))
+    for (let a = 0; a < 900; a++) {
+      const rot = rng() < 0.5
+      const w = rot ? it.h : it.w
+      const h = rot ? it.w : it.h
+      if (maxX - minX < w || maxY - minY < h) break
+      const x = minX + rng() * (maxX - minX - w)
+      const y = minY + rng() * (maxY - minY - h)
+      if (fits(x, y, w, h)) {
+        placed.push({ x, y, w, h, f, t: it.type })
+        break
+      }
+    }
+  }
+  return placed
+}
+
 function landStats(p: Params, els: LandEl[]) {
   let trees = 0
   let green = 0
@@ -498,6 +562,11 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [satImg, setSatImg] = useState('')
   const [satOn, setSatOn] = useState(false)
   const [satLoading, setSatLoading] = useState(false)
+  const [step, setStep] = useState<1 | 2>(1)
+  const [specs, setSpecs] = useState<Spec[]>([
+    { type: 'slab', w: 60, h: 14, fmin: 9, fmax: 17, qty: 3 },
+    { type: 'tower', w: 26, h: 26, fmin: 17, fmax: 25, qty: 2 },
+  ])
 
   /* загрузка участка по кадастровому номеру (ПКК Росреестра через прокси) */
   const loadParcel = async () => {
@@ -574,6 +643,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
       setLands([])
       setSatImg('')
       setSatOn(false)
+      setStep(2)
     } catch (e) {
       setError(
         e instanceof Error && e.message !== 'empty'
@@ -681,12 +751,30 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     setOpened(null)
     setLands([])
     const siteArea = parcel ? (parcel.area ?? polyArea(parcel.poly)) : undefined
-    const vs = STRATEGIES.map((s) => {
-      const rng = mulberry32(seed * 7919 + s.label.length * 131)
-      let bld = s.gen(p, rng)
-      if (parcel) bld = clipToPoly(bld, parcel.poly)
-      return { label: s.label, bld, tep: calcTep(p, bld, siteArea) }
-    })
+    const poly: Pt[] = parcel
+      ? parcel.poly
+      : [
+          [0, 0],
+          [p.w, 0],
+          [p.w, p.h],
+          [0, p.h],
+        ]
+    let vs: Variant[]
+    if (specs.length > 0) {
+      /* размещение заданных пользователем зданий внутри контура */
+      vs = [0, 1, 2].map((i) => {
+        const bld = placeBuildings(specs, poly, p.dist, p.setback, seed * 7919 + i * 131)
+        return { label: `Вариант ${i + 1}`, bld, tep: calcTep(p, bld, siteArea) }
+      })
+    } else {
+      /* автоподбор по стратегиям застройки */
+      vs = STRATEGIES.map((s) => {
+        const rng = mulberry32(seed * 7919 + s.label.length * 131)
+        let bld = s.gen(p, rng)
+        if (parcel) bld = clipToPoly(bld, parcel.poly)
+        return { label: s.label, bld, tep: calcTep(p, bld, siteArea) }
+      })
+    }
     setVariants(vs)
     setSel(0)
   }
@@ -766,6 +854,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
       )
       setLandSel(0)
       if (data.land?.length) setView('3d')
+      setStep(2)
     } catch {
       setError('Не удалось прочитать сценарий')
     }
@@ -804,29 +893,82 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
 
   return (
     <div className="space-y-5">
-      {/* параметры генерации */}
+      {/* Шаг 1 — участок по кадастровому номеру */}
       <div className="rounded-2xl border border-black/5 bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold">Параметры участка и генерации</span>
-          <span className="flex-1" />
-          <div className="flex items-center gap-1.5">
+        <div className="mb-3 flex items-center gap-2">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0071E3] text-xs font-bold text-white">
+            1
+          </span>
+          <span className="text-sm font-semibold">Участок по кадастровому номеру</span>
+        </div>
+        {step === 1 && !parcel ? (
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               value={cn}
               onChange={(e) => setCn(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadParcel()}
-              placeholder="Кадастровый номер: 77:01:0001001:1234"
-              className={`${inputCls} w-64`}
+              placeholder="Кадастровый номер: 77:01:0001001:9"
+              className={`${inputCls} w-72`}
             />
             <button
               type="button"
               onClick={loadParcel}
               disabled={parcelLoading || !cn.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 px-3 py-2 text-sm text-black/70 hover:bg-black/5 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-4 py-2 text-sm font-medium text-white hover:bg-[#0066CC] disabled:opacity-50"
             >
               <MapPin className="h-4 w-4" />
-              {parcelLoading ? 'Загрузка…' : 'Участок'}
+              {parcelLoading ? 'Загрузка…' : 'Загрузить участок'}
             </button>
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="text-sm text-black/50 underline-offset-2 hover:underline"
+            >
+              Пропустить — прямоугольный участок
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-[#0071E3]/5 px-3 py-2 text-xs text-[#0071E3]">
+            {parcel ? (
+              <>
+                <span className="font-semibold">{parcel.cn}</span>
+                {parcel.area != null && <span>Площадь: {fmtN(parcel.area)} м²</span>}
+                {parcel.type && <span>{parcel.type}</span>}
+                {parcel.address && <span className="text-black/50">{parcel.address}</span>}
+                <span className="text-emerald-600">контур: {parcel.poly.length} точек</span>
+              </>
+            ) : (
+              <span className="text-black/60">
+                Прямоугольный участок {p.w}×{p.h} м (без кадастра)
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setParcel(null)
+                setSatImg('')
+                setSatOn(false)
+                setVariants([])
+                setStep(1)
+              }}
+              className="ml-auto text-black/40 hover:text-red-600"
+            >
+              изменить
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Шаг 2 — параметры зданий для генерации */}
+      {step === 2 && (
+        <div className="rounded-2xl border border-black/5 bg-white p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#0071E3] text-xs font-bold text-white">
+              2
+            </span>
+            <span className="text-sm font-semibold">Параметры зданий и генерации</span>
+            <span className="flex-1" />
             {parcel && (
               <button
                 type="button"
@@ -834,7 +976,9 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 disabled={satLoading}
                 title="Спутниковая подложка (Esri World Imagery)"
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm ${
-                  satOn ? 'bg-[#0071E3] text-white' : 'border border-black/10 text-black/70 hover:bg-black/5'
+                  satOn
+                    ? 'bg-[#0071E3] text-white'
+                    : 'border border-black/10 text-black/70 hover:bg-black/5'
                 } disabled:opacity-50`}
               >
                 <Satellite className="h-4 w-4" />
@@ -842,62 +986,118 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
               </button>
             )}
           </div>
-        </div>
-        {parcel && (
-          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-[#0071E3]/5 px-3 py-2 text-xs text-[#0071E3]">
-            <span className="font-semibold">{parcel.cn}</span>
-            {parcel.area != null && <span>Площадь: {fmtN(parcel.area)} м²</span>}
-            {parcel.type && <span>{parcel.type}</span>}
-            {parcel.address && <span className="text-black/50">{parcel.address}</span>}
+
+          {/* здания для размещения */}
+          <div className="mb-3">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-xs font-semibold text-black/60">
+                Здания для размещения (пустой список — автоподбор по стратегиям)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setSpecs((s) => [...s, { type: 'slab', w: 50, h: 14, fmin: 9, fmax: 17, qty: 1 }])
+                }
+                className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2 py-1 text-xs font-medium text-black/60 hover:bg-black/10"
+              >
+                <Plus className="h-3 w-3" /> Здание
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              {specs.map((s, i) => (
+                <div key={i} className="grid grid-cols-7 items-end gap-1.5">
+                  <label className="block">
+                    <span className="mb-0.5 block text-[11px] text-black/45">Тип</span>
+                    <select
+                      className={inputCls}
+                      value={s.type}
+                      onChange={(e) =>
+                        setSpecs((l) =>
+                          l.map((x, j) =>
+                            j === i ? { ...x, type: e.target.value as Spec['type'] } : x,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="slab">Секция</option>
+                      <option value="tower">Башня</option>
+                    </select>
+                  </label>
+                  {(
+                    [
+                      ['w', 'Длина, м'],
+                      ['h', 'Ширина, м'],
+                      ['fmin', 'Эт. от'],
+                      ['fmax', 'Эт. до'],
+                      ['qty', 'Кол-во'],
+                    ] as const
+                  ).map(([k, lb]) => (
+                    <label key={k} className="block">
+                      <span className="mb-0.5 block text-[11px] text-black/45">{lb}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        className={inputCls}
+                        value={s[k]}
+                        onChange={(e) =>
+                          setSpecs((l) =>
+                            l.map((x, j) =>
+                              j === i ? { ...x, [k]: parseFloat(e.target.value) || 0 } : x,
+                            ),
+                          )
+                        }
+                      />
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSpecs((l) => l.filter((_, j) => j !== i))}
+                    className="mb-0.5 rounded-lg p-2 text-black/35 hover:bg-red-50 hover:text-red-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+            {fields.map((f) => (
+              <label key={f.k} className="block">
+                <span className="mb-1 block text-xs text-black/55">{f.label}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className={inputCls}
+                  value={p[f.k]}
+                  onChange={(e) => num(f.k, e.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={generate}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-4 py-2 text-sm font-medium text-white hover:bg-[#0066CC]"
+            >
+              <Plus className="h-4 w-4" /> Сгенерировать варианты
+            </button>
             <button
               type="button"
               onClick={() => {
-                setParcel(null)
-                setSatImg('')
-                setSatOn(false)
+                setSeed((s) => s + 1)
+                if (variants.length) generate()
               }}
-              className="ml-auto text-black/40 hover:text-red-600"
+              title="Новое зерно генерации"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 px-3 py-2 text-sm text-black/70 hover:bg-black/5"
             >
-              сбросить
+              <RefreshCw className="h-4 w-4" /> Ещё вариант
             </button>
           </div>
-        )}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-          {fields.map((f) => (
-            <label key={f.k} className="block">
-              <span className="mb-1 block text-xs text-black/55">{f.label}</span>
-              <input
-                type="number"
-                min={0}
-                step="any"
-                className={inputCls}
-                value={p[f.k]}
-                onChange={(e) => num(f.k, e.target.value)}
-              />
-            </label>
-          ))}
         </div>
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={generate}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-4 py-2 text-sm font-medium text-white hover:bg-[#0066CC]"
-          >
-            <Plus className="h-4 w-4" /> Сгенерировать варианты
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSeed((s) => s + 1)
-              if (variants.length) generate()
-            }}
-            title="Новое зерно генерации"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-black/10 px-3 py-2 text-sm text-black/70 hover:bg-black/5"
-          >
-            <RefreshCw className="h-4 w-4" /> Ещё вариант
-          </button>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">{error}</div>
@@ -925,7 +1125,10 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 )}
               </div>
               <div className="mt-1 text-xs text-black/55">
-                {v.tep.count} зд. · КЗ {fmtN(v.tep.kz)}% · НП {fmtN(v.tep.gba)} м²
+                {v.tep.count}
+                {specs.length > 0 &&
+                  `/${specs.reduce((a, s) => a + Math.max(0, Math.round(s.qty)), 0)}`}{' '}
+                зд. · КЗ {fmtN(v.tep.kz)}% · НП {fmtN(v.tep.gba)} м²
               </div>
             </button>
           ))}
