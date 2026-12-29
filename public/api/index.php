@@ -749,6 +749,7 @@ const OBJ_KINDS = [
     'vor', 'vom', 'journal', 'stock', 'acts', 'ird',
     'sc', 'an', 'otb', 'dc', 'perm',
     'mach', 'skud_emp', 'skud_veh', 'skud_cam', 'skud_waste',
+    'dev_model', 'dev_norm', 'dev_coll',
 ];
 const OBJ_KIND_AREA = [
     'vor' => 'schemes',
@@ -767,6 +768,9 @@ const OBJ_KIND_AREA = [
     'skud_veh' => 'skud',
     'skud_cam' => 'skud',
     'skud_waste' => 'skud',
+    'dev_model' => 'documentation',
+    'dev_norm' => 'documentation',
+    'dev_coll' => 'documentation',
 ];
 /* статусы записей объектных разделов: склад, спецжурналы, ИРД, контроль */
 const OBJ_STATES = [
@@ -774,6 +778,7 @@ const OBJ_STATES = [
     'required', 'in_progress', 'received', 'not_required',
     'issued', 'resolved', 'scanned', 'processed', 'documented',
     'valid', 'expiring', 'expired', 'closed', 'blocked',
+    'draft', 'approved',
 ];
 
 function obj_public(array $r): array {

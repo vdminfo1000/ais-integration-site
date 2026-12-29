@@ -47,7 +47,7 @@ import { SchemeList } from './SchemeList'
 import { FsPanel } from './FsPanel'
 import { ObjPanel } from './ObjPanel'
 import { JournalPanel } from './JournalPanel'
-import { ControlPanel, MachinesPanel, SkudPanel } from './ControlPanel'
+import { ControlPanel, DevPanel, MachinesPanel, SkudPanel } from './ControlPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
@@ -1377,12 +1377,13 @@ function CompanyAnalytics({ companyId }: { companyId: string | null }) {
 
 /* вкладка «П и РД»: документация объекта по стадиям — проектная и рабочая */
 function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: string }) {
-  const [stage, setStage] = useState<'p' | 'exp' | 'rd'>('p')
+  const [stage, setStage] = useState<'dev' | 'p' | 'exp' | 'rd'>('dev')
   return (
     <div>
       <div className="mb-4 flex gap-1.5">
         {(
           [
+            ['dev', 'Разработка'],
             ['p', 'Стадия П'],
             ['exp', 'Экспертиза'],
             ['rd', 'Стадия РД'],
@@ -1400,13 +1401,18 @@ function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: s
           </button>
         ))}
       </div>
-      <FsPanel
-        key={stage}
-        companyId={companyId}
-        section="documentation"
-        projectId={projectId}
-        stage={stage}
-      />
+      {stage === 'dev' ? (
+        /* среда разработки ПД: модели, нормоконтроль, коллизии */
+        <DevPanel companyId={companyId} projectId={projectId} />
+      ) : (
+        <FsPanel
+          key={stage}
+          companyId={companyId}
+          section="documentation"
+          projectId={projectId}
+          stage={stage}
+        />
+      )}
     </div>
   )
 }

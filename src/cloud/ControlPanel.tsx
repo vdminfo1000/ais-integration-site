@@ -403,6 +403,111 @@ const SKUD_SUBS: SubDef[] = [
   },
 ]
 
+const DEV_DISCIPLINES = [
+  'АР', 'КР', 'КЖ', 'КМ', 'КД', 'ОВ', 'ВК', 'ЭО', 'СС', 'ПОС', 'ТХ', 'ГП', 'ПТУ',
+]
+const NORM_CHECKS = [
+  'Полнота комплекта',
+  'Оформление документации',
+  'Соответствие СП / ГОСТ',
+  'Нормы проектирования',
+  'Увязка разделов',
+  'Правила расчётов',
+]
+const COLL_TYPES = ['Жёсткая коллизия', 'Мягкая коллизия', 'Недостаточный зазор', 'Пересечение трасс']
+
+const DEV_MODEL_STATES = { draft: 'В разработке', in_progress: 'На проверке', approved: 'Утверждено' }
+const DEV_NORM_STATES = { in_progress: 'Проверяется', issued: 'Есть замечания', closed: 'Пройдено' }
+const DEV_COLL_STATES = { issued: 'Выявлена', in_progress: 'В работе', closed: 'Устранена' }
+
+/* «Разработка» — среда разработки проектной документации с BIM-модулями */
+const DEV_SUBS: SubDef[] = [
+  {
+    id: 'model',
+    kind: 'dev_model',
+    title: 'Модели и разделы',
+    addTitle: 'Добавить модель',
+    empty: 'Моделей нет — добавьте разделы и загрузите файлы моделей (IFC, RVT, DWG, DXF)',
+    nameLabel: 'Наименование модели / раздела',
+    fields: [
+      { key: 'journal', label: 'Дисциплина', list: DEV_DISCIPLINES },
+      { key: 'unit', label: 'Версия / ревизия', placeholder: 'напр. R3' },
+      { key: 'supplier', label: 'Разработчик / ГИП' },
+      { key: 'doc_section', label: 'Комплект / стадия', list: ['П', 'РД'] },
+      { key: 'date', label: 'Дата обновления', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: DEV_MODEL_STATES },
+      { key: 'files', label: 'Файл модели', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'Модель / раздел', key: 'name' },
+      { label: 'Дисциплина', key: 'journal' },
+      { label: 'Версия', key: 'unit' },
+      { label: 'Разработчик', key: 'supplier' },
+      { label: 'Комплект', key: 'doc_section' },
+      { label: 'Обновлена', key: 'date', type: 'date' },
+      { label: 'Статус', key: 'state', type: 'state' },
+      { label: 'Файлы', key: 'files', type: 'files' },
+    ],
+  },
+  {
+    id: 'norm',
+    kind: 'dev_norm',
+    title: 'Нормоконтроль',
+    addTitle: 'Добавить проверку',
+    empty: 'Проверок нет — добавьте проверки нормоконтроля документации',
+    nameLabel: 'Документ / комплект',
+    fields: [
+      { key: 'journal', label: 'Тип проверки', list: NORM_CHECKS },
+      { key: 'supplier', label: 'Нормоконтролёр' },
+      { key: 'doc_section', label: 'Раздел / листы', placeholder: 'напр. КР-0.01 — листы 12–15' },
+      { key: 'text', label: 'Замечания', span: 3 },
+      { key: 'date', label: 'Дата', type: 'date' },
+      { key: 'state', label: 'Результат', type: 'select', options: DEV_NORM_STATES },
+      { key: 'files', label: 'Замечания / отчёт', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'Дата', key: 'date', type: 'date' },
+      { label: 'Документ', key: 'name' },
+      { label: 'Тип проверки', key: 'journal' },
+      { label: 'Нормоконтролёр', key: 'supplier' },
+      { label: 'Раздел / листы', key: 'doc_section' },
+      { label: 'Замечания', key: 'text' },
+      { label: 'Результат', key: 'state', type: 'state' },
+      { label: 'Отчёт', key: 'files', type: 'files' },
+    ],
+  },
+  {
+    id: 'coll',
+    kind: 'dev_coll',
+    title: 'Проверка коллизий',
+    addTitle: 'Добавить коллизию',
+    empty: 'Коллизий нет — добавьте результаты проверки коллизий модели',
+    nameLabel: 'Коллизия / элементы',
+    fields: [
+      { key: 'journal', label: 'Тип коллизии', list: COLL_TYPES },
+      { key: 'doc_section', label: 'Модель / разделы', placeholder: 'напр. КР × ОВ · ось 5/Б' },
+      { key: 'supplier', label: 'Ответственный' },
+      { key: 'text', label: 'Описание / координаты', span: 3 },
+      { key: 'date', label: 'Дата', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: DEV_COLL_STATES },
+      { key: 'files', label: 'Отчёт коллизий', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'Дата', key: 'date', type: 'date' },
+      { label: 'Коллизия', key: 'name' },
+      { label: 'Тип', key: 'journal' },
+      { label: 'Модель / разделы', key: 'doc_section' },
+      { label: 'Ответственный', key: 'supplier' },
+      { label: 'Описание', key: 'text' },
+      { label: 'Статус', key: 'state', type: 'state' },
+      { label: 'Отчёт', key: 'files', type: 'files' },
+    ],
+  },
+]
+
 const EMPTY_FORM: ObjFields = {
   name: '',
   unit: '',
@@ -458,6 +563,10 @@ export function MachinesPanel({ companyId, projectId }: { companyId: string; pro
 
 export function SkudPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
   return <SubTabs subs={SKUD_SUBS} companyId={companyId} projectId={projectId} />
+}
+
+export function DevPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
+  return <SubTabs subs={DEV_SUBS} companyId={companyId} projectId={projectId} />
 }
 
 function RegistryTable({

@@ -545,6 +545,9 @@ export type ObjKind =
   | 'skud_veh'
   | 'skud_cam'
   | 'skud_waste'
+  | 'dev_model'
+  | 'dev_norm'
+  | 'dev_coll'
 
 export interface ObjRecord {
   id: string
