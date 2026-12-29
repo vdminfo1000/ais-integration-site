@@ -23,8 +23,8 @@ export interface BldGeom {
   kids?: BldGeom[]
   /* зоны отдыха на кровле стилобата */
   zones?: { x: number; y: number; w: number; h: number }[]
-  /* прилегающая территория (школа/детсад) — полигон внутри участка */
-  terr?: [number, number][]
+  /* прилегающая территория (школа/детсад) — полигоны внутри участка */
+  terr?: [number, number][][]
 }
 
 export interface SiteParams3D {
@@ -485,20 +485,22 @@ export function Site3D({
 
       /* прилегающие территории школы/детсада — озеленённые зоны по форме контура */
       for (const b of bld) {
-        if (!b.terr || b.terr.length < 3) continue
-        const sh = new THREE.Shape(b.terr.map(([px, py]) => new THREE.Vector2(px, -py)))
-        const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: false })
-        const m = new THREE.Mesh(
-          tg,
-          new THREE.MeshStandardMaterial({
-            color: b.t === 'school' ? 0x7fae6b : 0xd99136,
-            roughness: 1,
-          }),
-        )
-        m.rotation.x = -Math.PI / 2
-        m.position.set(-cx, 0, -cz)
-        m.receiveShadow = true
-        scene.add(m)
+        for (const pl of b.terr ?? []) {
+          if (pl.length < 3) continue
+          const sh = new THREE.Shape(pl.map(([px, py]) => new THREE.Vector2(px, -py)))
+          const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: false })
+          const m = new THREE.Mesh(
+            tg,
+            new THREE.MeshStandardMaterial({
+              color: b.t === 'school' ? 0x7fae6b : 0xd99136,
+              roughness: 1,
+            }),
+          )
+          m.rotation.x = -Math.PI / 2
+          m.position.set(-cx, 0, -cz)
+          m.receiveShadow = true
+          scene.add(m)
+        }
       }
 
       for (const b of bld) {

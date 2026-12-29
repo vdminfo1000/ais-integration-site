@@ -164,8 +164,9 @@ type Bld = {
   kids?: Bld[]
   /* зоны отдыха на кровле стилобата */
   zones?: { x: number; y: number; w: number; h: number }[]
-  /* нормативная прилегающая территория (школа/детсад) — полигон внутри участка */
-  terr?: Pt[]
+  /* нормативная прилегающая территория (школа/детсад) —
+     полигоны внутри участка, могут быть с разных сторон здания */
+  terr?: Pt[][]
 }
 
 type Tep = {
@@ -521,6 +522,16 @@ function specItems(specs: Spec[], rng: () => number): Item[] {
                 t: s.type === 'office' ? 'office' : 'tower',
               })
             }
+            /* башни строго внутри кровли стилобата */
+            const kidsIn = kids.filter(
+              (k) =>
+                k.x >= x + 1.5 &&
+                k.y >= y + 1.5 &&
+                k.x + k.w <= x + aw - 1.5 &&
+                k.y + k.h <= y + ah - 1.5,
+            )
+            kids.length = 0
+            kids.push(...kidsIn)
             const zones: { x: number; y: number; w: number; h: number }[] = []
             if (shared?.side === 'x') zones.push({ x: x + aw + gap, y: y + 3, w: zw - 6, h: h - 6 })
             else if (shared?.side === 'y') zones.push({ x: x + 3, y: y + ah + gap, w: w - 6, h: zh - 6 })
@@ -593,12 +604,13 @@ function placeBuildings(
     let x2 = b.x + b.w
     let y2 = b.y + b.h
     if (b.terr)
-      for (const q of b.terr) {
-        x0 = Math.min(x0, q[0])
-        y0 = Math.min(y0, q[1])
-        x2 = Math.max(x2, q[0])
-        y2 = Math.max(y2, q[1])
-      }
+      for (const pl of b.terr)
+        for (const q of pl) {
+          x0 = Math.min(x0, q[0])
+          y0 = Math.min(y0, q[1])
+          x2 = Math.max(x2, q[0])
+          y2 = Math.max(y2, q[1])
+        }
     return { x: x0, y: y0, x2, y2 }
   }
   const free = (u: { x: number; y: number; x2: number; y2: number }) => {
@@ -612,8 +624,8 @@ function placeBuildings(
     return true
   }
   /* территория вокруг здания: кандидаты на 4 стороны, обрезка по контуру участка —
-     зона произвольной формы, целиком внутри границ */
-  const pickTerr = (x: number, y: number, w: number, h: number, area: number): Pt[] | null => {
+     принимаются все валидные части суммарно ≥70% нормативной площади */
+  const pickTerr = (x: number, y: number, w: number, h: number, area: number): Pt[][] | null => {
     const dw = area / w
     const dh = area / h
     const cands = [
@@ -622,13 +634,13 @@ function placeBuildings(
       { x: x - dh, y, w: dh, h },
       { x: x + w, y, w: dh, h },
     ]
-    let best: Pt[] | null = null
-    let bestA = 0
+    const parts: Pt[][] = []
+    let tot = 0
     for (const c of cands) {
       const cl = clipRectPoly(c, poly)
       if (cl.length < 3) continue
       const a = polyArea(cl)
-      if (a < area * 0.75) continue
+      if (a < area * 0.15) continue
       let x0 = x
       let y0 = y
       let x2 = x + w
@@ -640,18 +652,22 @@ function placeBuildings(
         y2 = Math.max(y2, q[1])
       }
       if (!free({ x: x0, y: y0, x2, y2 })) continue
-      if (a > bestA) {
-        best = cl
-        bestA = a
-      }
+      parts.push(cl)
+      tot += a
     }
-    return best
+    return tot >= area * 0.7 ? parts : null
   }
-  const fits = (x: number, y: number, w: number, h: number, it: Item): Pt[] | null | false => {
+  const fits = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    it: Item,
+  ): Pt[][] | null | false => {
     /* отступ от границы участка — расширенный на margin прямоугольник внутри контура */
     if (!fitsSetback({ x, y, w, h }, margin, poly)) return false
     if (it.terr) {
-      /* территория не пересекает границы — обрезанная по контуру зона вокруг здания */
+      /* территория не пересекает границы — обрезанные по контуру зоны вокруг здания */
       const terr = pickTerr(x, y, w, h, it.terr.area)
       if (!terr) return false
       return terr
@@ -793,17 +809,19 @@ function PlanSvg({
       {/* нормативные территории школы/детсада — произвольной формы, внутри контура */}
       {bld
         .filter((b) => b.terr)
-        .map((b, i) => (
-          <polygon
-            key={`t${i}`}
-            points={b.terr!.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}
-            fill="#BCD7A5"
-            opacity={0.6}
-            stroke="#7FAF5E"
-            strokeWidth={0.5}
-            strokeDasharray="2 2"
-          />
-        ))}
+        .flatMap((b, i) =>
+          b.terr!.map((pl, j) => (
+            <polygon
+              key={`t${i}-${j}`}
+              points={pl.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}
+              fill="#BCD7A5"
+              opacity={0.6}
+              stroke="#7FAF5E"
+              strokeWidth={0.5}
+              strokeDasharray="2 2"
+            />
+          )),
+        )}
       {bld.map((b, i) => (
         <g key={i}>
           <rect
@@ -1180,9 +1198,14 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     let vs: Variant[]
     if (specs.length > 0) {
       /* размещение заданных пользователем зданий внутри контура */
+      const requested = specs.reduce((a, s) => a + s.qty, 0)
       vs = [0, 1, 2].map((i) => {
         const bld = placeBuildings(specs, poly, p.dist, p.setback, seed * 7919 + i * 131, court)
-        return { label: `Вариант ${i + 1}`, bld, tep: calcTep(p, bld, siteArea), court }
+        const tep = calcTep(p, bld, siteArea)
+        /* вариант, не разместивший все объекты, помечается нарушением параметров */
+        if (bld.length < requested)
+          tep.viol.push(`Размещено ${bld.length} из ${requested} объектов — уменьшите количество или габариты`)
+        return { label: `Вариант ${i + 1}`, bld, tep, court }
       })
     } else {
       /* автоподбор по стратегиям застройки */
@@ -1200,9 +1223,20 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const genLand = () => {
     const v = variants[sel]
     if (!v) return
+    /* рамки территорий школ/садов считаются занятыми — благоустройство их не перекрывает */
+    const occ = v.bld.flatMap((b) => [
+      b,
+      ...(b.terr ?? []).map((pl) => {
+        const x0 = Math.min(...pl.map((q) => q[0]))
+        const y0 = Math.min(...pl.map((q) => q[1]))
+        const x2 = Math.max(...pl.map((q) => q[0]))
+        const y2 = Math.max(...pl.map((q) => q[1]))
+        return { x: x0, y: y0, w: x2 - x0, h: y2 - y0, f: 1, t: b.t } as Bld
+      }),
+    ])
     const lv = LAND_STRATEGIES.map((s) => {
       const rng = mulberry32(seed * 31337 + s.label.length * 97 + sel * 7)
-      const els = s.gen(p, v.bld, rng)
+      const els = s.gen(p, occ, rng)
       return { label: s.label, els, stats: landStats(p, els) }
     })
     setLands(lv)
