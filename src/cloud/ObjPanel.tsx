@@ -487,14 +487,14 @@ export function ObjPanel({
   const recordForm = (
     <div className="border-b border-black/10 bg-[#0071E3]/5 px-5 py-3">
       <div className="grid gap-3 md:grid-cols-6">
-        <label className="block md:col-span-3">
+        <label className={`block ${kind === 'acts' ? 'md:col-span-1' : 'md:col-span-3'}`}>
           <span className="mb-1 block text-xs text-black/50">
             {kind === 'journal'
               ? 'Журнал'
               : kind === 'vom' || kind === 'stock'
                 ? 'Наименование материала'
                 : kind === 'acts'
-                  ? 'Наименование акта'
+                  ? 'Номер акта'
                   : 'Наименование работы'}
           </span>
           {kind === 'journal' ? (
@@ -521,7 +521,7 @@ export function ObjPanel({
         </label>
         {kind === 'acts' && (
           <>
-            <label className="block md:col-span-2">
+            <label className="block md:col-span-4">
               <span className="mb-1 block text-xs text-black/50">Тип акта</span>
               <input
                 className={inputCls}
@@ -702,7 +702,7 @@ export function ObjPanel({
       </tr>
     ) : kind === 'acts' ? (
       <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wider text-black/40">
-        <th className="px-5 py-3 font-medium">Наименование акта</th>
+        <th className="px-5 py-3 font-medium">Номер</th>
         <th className="px-5 py-3 font-medium">Тип акта</th>
         <th className="px-5 py-3 font-medium">Работы / участок</th>
         <th className="px-5 py-3 font-medium">Дата</th>
