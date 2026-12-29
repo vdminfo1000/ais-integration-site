@@ -19,6 +19,7 @@ import {
   Moon,
   NotebookPen,
   ScrollText,
+  ShieldCheck,
   Sun,
   Warehouse,
   X,
@@ -43,6 +44,7 @@ import { SchemeList } from './SchemeList'
 import { FsPanel } from './FsPanel'
 import { ObjPanel } from './ObjPanel'
 import { JournalPanel } from './JournalPanel'
+import { ControlPanel } from './ControlPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -57,6 +59,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
+  { id: 'control', title: 'Контроль', icon: ShieldCheck },
   { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
 
@@ -302,6 +305,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'journals' ? (
               /* журналы работ этого объекта: ОЖР + спецжурналы */
               <JournalPanel companyId={companyId ?? ''} projectId={open.id} />
+            ) : cur === 'control' ? (
+              /* стройконтроль, авторский надзор, ОТиТБ, цифровой контроль, допуски */
+              <ControlPanel companyId={companyId ?? ''} projectId={open.id} />
             ) : cur === 'stock' ? (
               /* склад этого объекта */
               <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind="stock" />
