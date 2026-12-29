@@ -18,7 +18,11 @@ export interface BldGeom {
   w: number
   h: number
   f: number
-  t: 'slab' | 'tower'
+  t: 'slab' | 'tower' | 'office' | 'school' | 'kinder' | 'podium'
+  /* башни на стилобате */
+  kids?: BldGeom[]
+  /* прилегающая территория (школа/детсад) */
+  terr?: { x: number; y: number; w: number; h: number }
 }
 
 export interface SiteParams3D {
@@ -477,13 +481,83 @@ export function Site3D({
         scene.add(c)
       }
 
+      /* прилегающие территории школы/детсада — озеленённые площадки */
       for (const b of bld) {
+        if (!b.terr) continue
+        const m = new THREE.Mesh(
+          new THREE.BoxGeometry(b.terr.w, 0.32, b.terr.h),
+          new THREE.MeshStandardMaterial({
+            color: b.t === 'school' ? 0x7fae6b : 0xd99136,
+            roughness: 1,
+          }),
+        )
+        m.position.set(b.terr.x - cx + b.terr.w / 2, 0.16, b.terr.y - cz + b.terr.h / 2)
+        m.receiveShadow = true
+        scene.add(m)
+      }
+
+      for (const b of bld) {
+        /* стилобат с башнями на едином уровне */
+        if (b.t === 'podium') {
+          const x = b.x - cx + b.w / 2
+          const z = b.y - cz + b.h / 2
+          const podH = Math.max(3, b.f * 3)
+          const pod = new THREE.Mesh(new THREE.BoxGeometry(b.w, podH, b.h), podiumM)
+          pod.position.set(x, podH / 2, z)
+          pod.castShadow = true
+          pod.receiveShadow = true
+          scene.add(pod)
+          /* витринная лента и карниз подиума */
+          const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(b.w + 0.15, podH * 0.55, b.h + 0.15),
+            new THREE.MeshStandardMaterial({ color: 0x2c3a48, roughness: 0.25, metalness: 0.3 }),
+          )
+          strip.position.set(x, podH * 0.52, z)
+          scene.add(strip)
+          addCornice(b.w, b.h, x, z, podH + 0.2)
+          /* башни на кровле подиума */
+          for (const k of b.kids ?? []) {
+            const kx = k.x - cx + k.w / 2
+            const kz = k.y - cz + k.h / 2
+            const kh = Math.max(3, k.f * 3)
+            const kv = bhash(k.x, k.y, k.f)
+            addBlock(k.w, kh, k.h, kx, kz, podH, {
+              base: k.t === 'office' ? '#3a4f66' : '#b7bfc9',
+              win: k.t === 'office' ? '#1c2833' : '#22313f',
+              style: kv < 0.5 ? 'glass' : 'accent',
+              accent: ACCENTS[Math.floor(kv * ACCENTS.length)],
+              balconies: k.t !== 'office',
+            })
+            if (kv < 0.5) {
+              const crown = new THREE.Mesh(
+                new THREE.BoxGeometry(k.w * 0.8, 2.2, k.h * 0.8),
+                new THREE.MeshStandardMaterial({ color: 0xdfe5ea, roughness: 0.6 }),
+              )
+              crown.position.set(kx, podH + kh + 1.4, kz)
+              crown.castShadow = true
+              scene.add(crown)
+            }
+          }
+          continue
+        }
+
         const hgt = Math.max(3, b.f * 3)
         const x = b.x - cx + b.w / 2
         const z = b.y - cz + b.h / 2
         const v = bhash(b.x, b.y, b.f)
         const v2 = bhash(b.x, b.y, b.f, 1)
         const accent = ACCENTS[Math.floor(v2 * ACCENTS.length)]
+
+        /* школа и детский сад — низкие общественные здания */
+        if (b.t === 'school' || b.t === 'kinder') {
+          addBlock(b.w, hgt, b.h, x, z, 0, {
+            base: b.t === 'school' ? '#d9c391' : '#e0a9b8',
+            win: '#2c3d4c',
+            style: 'panel',
+          })
+          addCornice(b.w, b.h, x, z, hgt + 0.1)
+          continue
+        }
 
         /* стилобат-подиум под частью зданий */
         let y0 = 0
@@ -510,8 +584,9 @@ export function Site3D({
           y0 = ph
         }
 
-        if (b.t === 'tower') {
-          if (v < 0.35) {
+        if (b.t === 'tower' || b.t === 'office') {
+          const vv = b.t === 'office' ? 0 : v
+          if (vv < 0.35) {
             /* витражная башня */
             addBlock(b.w, hgt, b.h, x, z, y0, {
               base: '#3a4f66',

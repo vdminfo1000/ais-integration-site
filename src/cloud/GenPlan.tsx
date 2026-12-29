@@ -104,9 +104,23 @@ type Params = {
   towerW: number
   kzMax: number
   fnMax: number
+  yard: 'shared' | 'split'
 }
 
-type Bld = { x: number; y: number; w: number; h: number; f: number; t: 'slab' | 'tower' }
+type BldT = 'slab' | 'tower' | 'office' | 'school' | 'kinder' | 'podium'
+
+type Bld = {
+  x: number
+  y: number
+  w: number
+  h: number
+  f: number
+  t: BldT
+  /* башни на стилобате (для t='podium') */
+  kids?: Bld[]
+  /* нормативная прилегающая территория (школа/детсад) */
+  terr?: { x: number; y: number; w: number; h: number }
+}
 
 type Tep = {
   siteArea: number
@@ -119,7 +133,7 @@ type Tep = {
   viol: string[]
 }
 
-type Variant = { label: string; bld: Bld[]; tep: Tep }
+type Variant = { label: string; bld: Bld[]; tep: Tep; court?: { x: number; y: number; w: number; h: number } }
 
 const inner = (p: Params) => ({
   x: p.setback,
@@ -131,8 +145,18 @@ const inner = (p: Params) => ({
 const calcTep = (p: Params, bld: Bld[], siteAreaOverride?: number): Tep => {
   const siteArea = siteAreaOverride ?? p.w * p.h
   const builtArea = bld.reduce((s, b) => s + b.w * b.h, 0)
-  const gba = bld.reduce((s, b) => s + b.w * b.h * b.f, 0)
-  const fmax = bld.reduce((m, b) => Math.max(m, b.f), 0)
+  /* стилобат: НП = подиум×этажи + башни на нём */
+  const gba = bld.reduce(
+    (s, b) =>
+      s +
+      b.w * b.h * b.f +
+      (b.kids ?? []).reduce((a, k) => a + k.w * k.h * k.f, 0),
+    0,
+  )
+  const fmax = bld.reduce(
+    (m, b) => Math.max(m, b.f + (b.kids ?? []).reduce((a, k) => Math.max(a, k.f), 0)),
+    0,
+  )
   const kz = siteArea > 0 ? (builtArea / siteArea) * 100 : 0
   const viol: string[] = []
   if (kz > p.kzMax) viol.push(`КЗ ${kz.toFixed(1)}% > норматива ${p.kzMax}%`)
@@ -348,44 +372,170 @@ const LAND_STRATEGIES = [
 /* ---------- размещение заданных зданий внутри контура участка ---------- */
 
 type Spec = {
-  type: 'slab' | 'tower'
+  /* house — жилой дом, office — офисное здание, school — школа, kinder — детский сад */
+  type: 'house' | 'office' | 'school' | 'kinder'
+  /* для house/office: section — секция, tower — одиночная башня,
+     podium — несколько башен на едином стилобате */
+  form: 'section' | 'tower' | 'podium'
+  /* габариты секции/башни в плане, м */
   w: number
   h: number
+  /* этажность здания (для podium — этажность башен) */
   fmin: number
   fmax: number
+  /* этажность стилобата (нижнего уровня) */
+  podiumF: number
+  /* число башен на стилобате */
+  towers: number
+  /* количество объектов */
   qty: number
+  /* вместимость, детей (school/kinder) */
+  capacity: number
+}
+
+/* нормативные габариты школы/детсада по вместимости, м */
+function instGeom(s: Spec): { w: number; h: number; f: number; terrA: number } {
+  const cap = Math.max(20, s.capacity)
+  if (s.type === 'school') {
+    /* ~11 м² надземной площади на ученика, 2–3 этажа; территория ~20 м²/уч */
+    const a = (cap * 11) / 2
+    const w = Math.sqrt(a * 1.8)
+    return { w, h: a / w, f: 2, terrA: cap * 20 }
+  }
+  /* детский сад: ~12 м² НП на ребёнка, 1–2 этажа; территория ~35 м²/ребёнка */
+  const a = (cap * 12) / 2
+  const w = Math.sqrt(a * 1.6)
+  return { w, h: a / w, f: 2, terrA: cap * 35 }
+}
+
+/* подготовленный к размещению объект */
+type Item = {
+  /* габариты в плане до поворота */
+  w: number
+  h: number
+  /* штамп здания в позиции (x,y,w,h уже повёрнуты) */
+  make: (x: number, y: number, w: number, h: number, rng: () => number) => Bld
+  /* высота прилегающей территории (примыкает снизу по ширине здания) */
+  terr?: { h: number }
+}
+
+function specItems(specs: Spec[], rng: () => number): Item[] {
+  const items: Item[] = []
+  for (const s of specs) {
+    for (let i = 0; i < Math.max(0, Math.round(s.qty)); i++) {
+      const fl = () => s.fmin + Math.floor(rng() * Math.max(1, s.fmax - s.fmin + 1))
+      if (s.type === 'school' || s.type === 'kinder') {
+        const g = instGeom(s)
+        /* территория примыкает с длинной стороны здания */
+        const th = g.terrA / g.w
+        items.push({
+          w: g.w,
+          h: g.h,
+          terr: { h: th },
+          make: (x, y, w, h) => ({
+            x,
+            y,
+            w,
+            h,
+            f: g.f,
+            t: s.type,
+            terr: { x, y: y + h, w, h: th },
+          }),
+        })
+      } else if (s.form === 'podium') {
+        /* башни на едином стилобате: форма и площадь подиума — по сетке башен */
+        const n = Math.max(1, Math.round(s.towers))
+        const gap = 6
+        items.push({
+          w: s.w,
+          h: s.h,
+          make: (x, y, w, h, r) => {
+            /* сетка башен на подиуме: вариативное число колонок */
+            const cols = Math.max(1, Math.min(n, 1 + Math.floor(r() * n)))
+            const rows = Math.ceil(n / cols)
+            const tw = Math.min(w * 0.9, (w - gap * (cols - 1)) / cols)
+            const th = Math.min(h * 0.9, (h - gap * (rows - 1)) / rows)
+            const ox = (w - (cols * tw + gap * (cols - 1))) / 2
+            const oy = (h - (rows * th + gap * (rows - 1))) / 2
+            const kids: Bld[] = []
+            for (let k = 0; k < n; k++) {
+              const c = k % cols
+              const rr = Math.floor(k / cols)
+              kids.push({
+                x: x + ox + c * (tw + gap),
+                y: y + oy + rr * (th + gap),
+                w: tw,
+                h: th,
+                f: s.fmin + Math.floor(r() * Math.max(1, s.fmax - s.fmin + 1)),
+                t: s.type === 'office' ? 'office' : 'tower',
+              })
+            }
+            return { x, y, w, h, f: Math.max(1, s.podiumF), t: 'podium', kids }
+          },
+        })
+      } else {
+        const t: BldT = s.type === 'office' ? 'office' : s.form === 'tower' ? 'tower' : 'slab'
+        items.push({
+          w: s.w,
+          h: s.h,
+          make: (x, y, w, h) => ({ x, y, w, h, f: fl(), t }),
+        })
+      }
+    }
+  }
+  return items.sort((a, b) => b.w * b.h - a.w * a.h)
 }
 
 /* жадный размещатель: сортировка по площади, случайные позиции, повороты,
-   проверка всех углов внутри полигона + разрывы между зданиями */
+   проверка внутри полигона + отступы от границ + разрывы + общий двор */
 function placeBuildings(
   specs: Spec[],
   poly: Pt[],
   dist: number,
   margin: number,
   seed: number,
+  court?: { x: number; y: number; w: number; h: number },
 ): Bld[] {
   const rng = mulberry32(seed)
   const minX = Math.min(...poly.map((q) => q[0]))
   const maxX = Math.max(...poly.map((q) => q[0]))
   const minY = Math.min(...poly.map((q) => q[1]))
   const maxY = Math.max(...poly.map((q) => q[1]))
-  const items = specs
-    .flatMap((s) => Array(Math.max(0, Math.round(s.qty))).fill(s))
-    .sort((a, b) => b.w * b.h - a.w * a.h)
+  const items = specItems(specs, rng)
   const placed: Bld[] = []
-  const fits = (x: number, y: number, w: number, h: number) => {
+  const occup = (b: Bld) =>
+    b.terr
+      ? { x: Math.min(b.x, b.terr.x), y: Math.min(b.y, b.terr.y), x2: Math.max(b.x + b.w, b.terr.x + b.terr.w), y2: Math.max(b.y + b.h, b.terr.y + b.terr.h) }
+      : { x: b.x, y: b.y, x2: b.x + b.w, y2: b.y + b.h }
+  const fits = (x: number, y: number, w: number, h: number, it: Item) => {
     /* отступ от границы участка — расширенный на margin прямоугольник внутри контура */
     if (!fitsSetback({ x, y, w, h }, margin, poly)) return false
-    for (const b of placed)
+    /* прилегающая территория — внутри контура (примыкает снизу к повёрнутому зданию) */
+    const terrH = it.terr ? it.terr.h : 0
+    if (it.terr) {
       if (
-        !(x + w + dist <= b.x || b.x + b.w + dist <= x || y + h + dist <= b.y || b.y + b.h + dist <= y)
+        ![
+          [x, y + h],
+          [x + w, y + h],
+          [x + w, y + h + terrH],
+          [x, y + h + terrH],
+        ].every(([px, py]) => inPoly(px, py, poly))
       )
         return false
+    }
+    const u = { x, y, x2: x + w, y2: y + h + terrH }
+    /* здания вокруг общего двора — двор остаётся свободным */
+    if (court && !(u.x2 <= court.x || court.x + court.w <= u.x || u.y2 <= court.y || court.y + court.h <= u.y))
+      return false
+    /* разрыв от размещённых (по объединённым рамкам с территориями) */
+    for (const b of placed) {
+      const o = occup(b)
+      if (!(u.x2 + dist <= o.x || o.x2 + dist <= u.x || u.y2 + dist <= o.y || o.y2 + dist <= u.y))
+        return false
+    }
     return true
   }
   for (const it of items) {
-    const f = it.fmin + Math.floor(rng() * Math.max(1, it.fmax - it.fmin + 1))
     for (let a = 0; a < 900; a++) {
       const rot = rng() < 0.5
       const w = rot ? it.h : it.w
@@ -393,8 +543,11 @@ function placeBuildings(
       if (maxX - minX < w || maxY - minY < h) break
       const x = minX + rng() * (maxX - minX - w)
       const y = minY + rng() * (maxY - minY - h)
-      if (fits(x, y, w, h)) {
-        placed.push({ x, y, w, h, f, t: it.type })
+      if (fits(x, y, w, h, it)) {
+        const b = it.make(x, y, w, h, rng)
+        /* территория примыкает снизу по всей ширине повёрнутого здания */
+        if (it.terr && b.terr) b.terr = { x, y: y + h, w, h: it.terr.h }
+        placed.push(b)
         break
       }
     }
@@ -422,6 +575,15 @@ function landStats(p: Params, els: LandEl[]) {
   return { trees, greenPct: Math.min(100, (green / (p.w * p.h)) * 100), lots, parking }
 }
 
+const BLD_COLOR: Record<BldT, string> = {
+  slab: '#0071E3',
+  tower: '#5E5CE6',
+  office: '#0E8BA8',
+  school: '#D98E32',
+  kinder: '#C65B8A',
+  podium: '#4C5057',
+}
+
 function PlanSvg({
   p,
   bld,
@@ -429,6 +591,7 @@ function PlanSvg({
   poly,
   satImg,
   satBox,
+  court,
 }: {
   p: Params
   bld: Bld[]
@@ -436,6 +599,7 @@ function PlanSvg({
   poly?: Pt[]
   satImg?: string
   satBox?: { x: number; y: number; w: number; h: number } | null
+  court?: { x: number; y: number; w: number; h: number }
 }) {
   const path = poly?.length
     ? `M ${poly.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' L ')} Z`
@@ -489,6 +653,37 @@ function PlanSvg({
           strokeDasharray="2 2"
         />
       )}
+      {/* общий двор/парк */}
+      {court && (
+        <rect
+          x={court.x}
+          y={court.y}
+          width={court.w}
+          height={court.h}
+          fill="#A9D18E"
+          opacity={0.45}
+          stroke="#6BA348"
+          strokeWidth={0.7}
+          strokeDasharray="3 2"
+        />
+      )}
+      {/* нормативные территории школы/детсада */}
+      {bld
+        .filter((b) => b.terr)
+        .map((b, i) => (
+          <rect
+            key={`t${i}`}
+            x={b.terr!.x}
+            y={b.terr!.y}
+            width={b.terr!.w}
+            height={b.terr!.h}
+            fill="#BCD7A5"
+            opacity={0.6}
+            stroke="#7FAF5E"
+            strokeWidth={0.5}
+            strokeDasharray="2 2"
+          />
+        ))}
       {bld.map((b, i) => (
         <g key={i}>
           <rect
@@ -497,21 +692,35 @@ function PlanSvg({
             width={b.w}
             height={b.h}
             rx={1}
-            fill={b.t === 'tower' ? '#5E5CE6' : '#0071E3'}
+            fill={BLD_COLOR[b.t]}
             opacity={satImg ? 0.9 : 0.45 + 0.5 * ((b.f - 1) / Math.max(1, 40 - 1))}
             stroke="#fff"
             strokeWidth={0.6}
           />
+          {/* башни на стилобате */}
+          {(b.kids ?? []).map((k, j) => (
+            <rect
+              key={j}
+              x={k.x}
+              y={k.y}
+              width={k.w}
+              height={k.h}
+              rx={0.6}
+              fill={BLD_COLOR[k.t]}
+              stroke="#fff"
+              strokeWidth={0.5}
+            />
+          ))}
           <text
             x={b.x + b.w / 2}
             y={b.y + b.h / 2}
             textAnchor="middle"
             dominantBaseline="central"
             fill="#fff"
-            fontSize={Math.min(b.w, b.h) * 0.55}
+            fontSize={Math.min(b.w, b.h) * (b.kids?.length ? 0.3 : 0.55)}
             fontWeight={600}
           >
-            {b.f}
+            {b.t === 'podium' ? `${b.f}+${(b.kids ?? []).length}б` : b.f}
           </text>
         </g>
       ))}
@@ -557,6 +766,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     towerW: 26,
     kzMax: 40,
     fnMax: 25,
+    yard: 'shared',
   })
   const [seed, setSeed] = useState(1)
   const [variants, setVariants] = useState<Variant[]>([])
@@ -569,6 +779,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     tep: Tep
     land?: LandEl[]
     landLabel?: string
+    court?: { x: number; y: number; w: number; h: number }
   } | null>(null)
   const [view, setView] = useState<'2d' | '3d'>('2d')
   const [lands, setLands] = useState<LandVariant[]>([])
@@ -585,8 +796,8 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [satLoading, setSatLoading] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
   const [specs, setSpecs] = useState<Spec[]>([
-    { type: 'slab', w: 60, h: 14, fmin: 9, fmax: 17, qty: 3 },
-    { type: 'tower', w: 26, h: 26, fmin: 17, fmax: 25, qty: 2 },
+    { type: 'house', form: 'section', w: 60, h: 14, fmin: 9, fmax: 17, podiumF: 2, towers: 3, qty: 2, capacity: 0 },
+    { type: 'house', form: 'podium', w: 70, h: 40, fmin: 17, fmax: 25, podiumF: 2, towers: 3, qty: 1, capacity: 0 },
   ])
 
   /* загрузка участка по кадастровому номеру (ПКК Росреестра через прокси) */
@@ -799,12 +1010,29 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
           [p.w, p.h],
           [0, p.h],
         ]
+    /* общий двор/парк — свободная зона в центре участка */
+    const court = ((): Variant['court'] => {
+      if (p.yard !== 'shared') return undefined
+      const minX = Math.min(...poly.map((q) => q[0]))
+      const maxX = Math.max(...poly.map((q) => q[0]))
+      const minY = Math.min(...poly.map((q) => q[1]))
+      const maxY = Math.max(...poly.map((q) => q[1]))
+      let cw = (maxX - minX) * 0.42
+      let ch = (maxY - minY) * 0.42
+      for (let i = 0; i < 14; i++) {
+        const c = { x: (minX + maxX - cw) / 2, y: (minY + maxY - ch) / 2, w: cw, h: ch }
+        if (fitsSetback(c, 0, poly)) return c
+        cw *= 0.92
+        ch *= 0.92
+      }
+      return undefined
+    })()
     let vs: Variant[]
     if (specs.length > 0) {
       /* размещение заданных пользователем зданий внутри контура */
       vs = [0, 1, 2].map((i) => {
-        const bld = placeBuildings(specs, poly, p.dist, p.setback, seed * 7919 + i * 131)
-        return { label: `Вариант ${i + 1}`, bld, tep: calcTep(p, bld, siteArea) }
+        const bld = placeBuildings(specs, poly, p.dist, p.setback, seed * 7919 + i * 131, court)
+        return { label: `Вариант ${i + 1}`, bld, tep: calcTep(p, bld, siteArea), court }
       })
     } else {
       /* автоподбор по стратегиям застройки */
@@ -851,6 +1079,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
           land: lv?.els ?? [],
           landLabel: lv?.label ?? '',
           parcel,
+          court: v.court,
         }),
         note:
           `Sзаст ${fmtN(v.tep.builtArea)} м² · НП ${fmtN(v.tep.gba)} м² · эт. до ${v.tep.fmax}` +
@@ -875,6 +1104,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
         land?: LandEl[]
         landLabel?: string
         parcel?: Parcel
+        court?: { x: number; y: number; w: number; h: number }
       }
       const siteArea = data.parcel ? (data.parcel.area ?? polyArea(data.parcel.poly)) : undefined
       setOpened({
@@ -884,6 +1114,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
         tep: calcTep(data.p, data.bld, siteArea),
         land: data.land,
         landLabel: data.landLabel,
+        court: data.court,
       })
       setParcel(data.parcel ?? null)
       setCn(data.parcel?.cn ?? '')
@@ -913,7 +1144,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const cur =
     opened ??
     (variants[sel]
-      ? { label: variants[sel].label, p, bld: variants[sel].bld, tep: variants[sel].tep }
+      ? { label: variants[sel].label, p, bld: variants[sel].bld, tep: variants[sel].tep, court: variants[sel].court }
       : null)
   const curLand = opened ? (opened.land ?? []) : (lands[landSel]?.els ?? [])
 
@@ -1028,77 +1259,129 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
             )}
           </div>
 
-          {/* здания для размещения */}
+          {/* тип двора */}
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-black/60">Двор / парк:</span>
+            {(
+              [
+                ['shared', 'Общий двор — здания вокруг'],
+                ['split', 'Раздельный — независимое размещение'],
+              ] as const
+            ).map(([v, lb]) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setP((s) => ({ ...s, yard: v }))}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
+                  p.yard === v
+                    ? 'bg-[#0071E3] text-white'
+                    : 'bg-black/5 text-black/60 hover:bg-black/10'
+                }`}
+              >
+                {lb}
+              </button>
+            ))}
+          </div>
+
+          {/* объекты для размещения */}
           <div className="mb-3">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-xs font-semibold text-black/60">
-                Здания для размещения (пустой список — автоподбор по стратегиям)
+                Объекты для размещения (пустой список — автоподбор по стратегиям)
               </span>
               <button
                 type="button"
                 onClick={() =>
-                  setSpecs((s) => [...s, { type: 'slab', w: 50, h: 14, fmin: 9, fmax: 17, qty: 1 }])
+                  setSpecs((s) => [
+                    ...s,
+                    { type: 'house', form: 'section', w: 50, h: 14, fmin: 9, fmax: 17, podiumF: 2, towers: 3, qty: 1, capacity: 0 },
+                  ])
                 }
                 className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2 py-1 text-xs font-medium text-black/60 hover:bg-black/10"
               >
-                <Plus className="h-3 w-3" /> Здание
+                <Plus className="h-3 w-3" /> Объект
               </button>
             </div>
-            <div className="space-y-1.5">
-              {specs.map((s, i) => (
-                <div key={i} className="grid grid-cols-7 items-end gap-1.5">
-                  <label className="block">
-                    <span className="mb-0.5 block text-[11px] text-black/45">Тип</span>
-                    <select
+            <div className="space-y-2">
+              {specs.map((s, i) => {
+                const set = (k: keyof Spec, v: number | string) =>
+                  setSpecs((l) => l.map((x, j) => (j === i ? ({ ...x, [k]: v } as Spec) : x)))
+                const num = (k: 'w' | 'h' | 'fmin' | 'fmax' | 'podiumF' | 'towers' | 'qty' | 'capacity', lb: string) => (
+                  <label key={k} className="block">
+                    <span className="mb-0.5 block text-[11px] text-black/45">{lb}</span>
+                    <input
+                      type="number"
+                      min={0}
                       className={inputCls}
-                      value={s.type}
-                      onChange={(e) =>
-                        setSpecs((l) =>
-                          l.map((x, j) =>
-                            j === i ? { ...x, type: e.target.value as Spec['type'] } : x,
-                          ),
-                        )
-                      }
-                    >
-                      <option value="slab">Секция</option>
-                      <option value="tower">Башня</option>
-                    </select>
+                      value={s[k]}
+                      onChange={(e) => set(k, parseFloat(e.target.value) || 0)}
+                    />
                   </label>
-                  {(
-                    [
-                      ['w', 'Длина, м'],
-                      ['h', 'Ширина, м'],
-                      ['fmin', 'Эт. от'],
-                      ['fmax', 'Эт. до'],
-                      ['qty', 'Кол-во'],
-                    ] as const
-                  ).map(([k, lb]) => (
-                    <label key={k} className="block">
-                      <span className="mb-0.5 block text-[11px] text-black/45">{lb}</span>
-                      <input
-                        type="number"
-                        min={0}
-                        className={inputCls}
-                        value={s[k]}
-                        onChange={(e) =>
-                          setSpecs((l) =>
-                            l.map((x, j) =>
-                              j === i ? { ...x, [k]: parseFloat(e.target.value) || 0 } : x,
-                            ),
-                          )
-                        }
-                      />
-                    </label>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setSpecs((l) => l.filter((_, j) => j !== i))}
-                    className="mb-0.5 rounded-lg p-2 text-black/35 hover:bg-red-50 hover:text-red-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+                )
+                const inst = s.type === 'school' || s.type === 'kinder'
+                return (
+                  <div key={i} className="rounded-xl border border-black/10 p-2">
+                    <div className="flex flex-wrap items-end gap-1.5">
+                      <label className="block">
+                        <span className="mb-0.5 block text-[11px] text-black/45">Объект</span>
+                        <select
+                          className={inputCls}
+                          value={s.type}
+                          onChange={(e) => set('type', e.target.value)}
+                        >
+                          <option value="house">Жилой дом</option>
+                          <option value="office">Офисное здание</option>
+                          <option value="school">Школа</option>
+                          <option value="kinder">Детский сад</option>
+                        </select>
+                      </label>
+                      {!inst && (
+                        <label className="block">
+                          <span className="mb-0.5 block text-[11px] text-black/45">Форма</span>
+                          <select
+                            className={inputCls}
+                            value={s.form}
+                            onChange={(e) => set('form', e.target.value)}
+                          >
+                            <option value="section">Секция</option>
+                            <option value="tower">Одиночная башня</option>
+                            <option value="podium">Башни на едином уровне</option>
+                          </select>
+                        </label>
+                      )}
+                      {!inst && s.form !== 'podium' && num('w', 'Длина, м')}
+                      {!inst && s.form !== 'podium' && num('h', 'Ширина, м')}
+                      {!inst && s.form === 'podium' && num('w', 'Стилобат: длина, м')}
+                      {!inst && s.form === 'podium' && num('h', 'Стилобат: ширина, м')}
+                      {!inst && s.form === 'podium' && num('towers', 'Башен')}
+                      {!inst && s.form === 'podium' && num('podiumF', 'Эт. нижнего уровня')}
+                      {!inst && num('fmin', s.form === 'podium' ? 'Эт. башен от' : 'Эт. от')}
+                      {!inst && num('fmax', s.form === 'podium' ? 'Эт. башен до' : 'Эт. до')}
+                      {inst && num('capacity', 'Вместимость, детей')}
+                      {num('qty', 'Кол-во')}
+                      <button
+                        type="button"
+                        onClick={() => setSpecs((l) => l.filter((_, j) => j !== i))}
+                        className="mb-0.5 ml-auto rounded-lg p-2 text-black/35 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {inst && (
+                      <div className="mt-1.5 text-[11px] text-black/45">
+                        Габариты и прилегающая территория — по нормативам от вместимости
+                        (школа ~11 м² НП/уч. + 20 м² терр.; детсад ~12 м² НП + 35 м² терр.)
+                      </div>
+                    )}
+                    {s.form === 'podium' && !inst && (
+                      <div className="mt-1.5 text-[11px] text-black/45">
+                        Форма и площадь нижнего уровня варьируются по вариантам — башни размещаются
+                        сеткой на стилобате
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
 
@@ -1163,6 +1446,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 poly={parcel?.poly}
                 satImg={satOn ? satImg : undefined}
                 satBox={satBox}
+                court={v.court}
               />
               <div className="mt-2 flex items-center justify-between">
                 <div className="text-sm font-semibold">{v.label}</div>
@@ -1286,6 +1570,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 poly={parcel?.poly}
                 satImg={satOn ? satImg : undefined}
                 satBox={satBox}
+                court={cur.court}
               />
             ) : (
               <Site3D
