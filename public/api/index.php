@@ -1362,7 +1362,13 @@ switch ($action) {
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
         $store = read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]);
-        if (cloud_is_support_user($cu, $companiesFile)) {
+        $cid = (string)($_GET['company_id'] ?? '');
+        /* company_id задан — список участника (в т.ч. для компании-администратора,
+           когда она выступает участником объекта); без него — список ТП */
+        if ($cid === '') {
+            if (!cloud_is_support_user($cu, $companiesFile)) {
+                respond(400, ['error' => 'Не указана компания']);
+            }
             respond(200, [
                 'projects' => array_map(
                     fn($p) => public_project($p, $companiesFile),
@@ -1374,9 +1380,6 @@ switch ($action) {
                 'common_areas' => OBJ_COMMON_AREAS,
             ]);
         }
-        /* объекты, где указанная компания — участник; роль ограничивает инструменты среды */
-        $cid = (string)($_GET['company_id'] ?? '');
-        if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         require_company_access($cu, $cid, $companiesFile);
         $company = null;
         foreach ($companiesFile['companies'] as $c) {
