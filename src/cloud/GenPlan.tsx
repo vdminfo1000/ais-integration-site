@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Box,
   Camera,
+  Download,
   FileText,
   Plus,
   RefreshCw,
   Save,
+  Sparkles,
   Trash2,
   Trees,
   TriangleAlert,
@@ -413,6 +415,43 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const shotRef = useRef<(() => string) | null>(null)
+  const [aiUrl, setAiUrl] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState(false)
+
+  /* AI-рендер через бесплатный image-gen API pollinations.ai (FLUX, без ключа) */
+  const aiRender = () => {
+    const v = opened ? null : variants[sel]
+    const label = v?.label ?? opened?.label ?? ''
+    const bld = cur?.bld ?? []
+    const fmax = cur?.tep.fmax ?? 0
+    const layoutDesc: Record<string, string> = {
+      'Периметральная': 'perimeter courtyard development of rectangular slab buildings',
+      'Рядовая': 'parallel rows of rectangular residential slab buildings',
+      'Смешанная': 'perimeter blocks with modern point towers inside the courtyard',
+    }
+    const landDesc: Record<string, string> = {
+      'Зелёный квартал': 'green inner courtyard with lawns, a pond and dense trees',
+      'Семейный': 'children playground, sports ground and walkways between buildings',
+      'Утилитарный': 'parking lots and drive lanes along the edges, sparse trees',
+    }
+    const prompt = [
+      'aerial photorealistic architectural visualization, professional 3d render',
+      `residential complex of ${bld.length} modern apartment buildings up to ${fmax} floors`,
+      layoutDesc[label] ?? '',
+      landDesc[lands[landSel]?.label ?? ''] ?? '',
+      'golden hour sunlight, soft shadows, detailed facades with windows, high detail, octane render',
+    ]
+      .filter(Boolean)
+      .join(', ')
+    const s = Math.floor(Math.random() * 1e6)
+    setAiError(false)
+    setAiLoading(true)
+    setAiUrl(
+      `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}` +
+        `?width=1280&height=720&model=flux&nologo=true&seed=${s}`,
+    )
+  }
 
   const downloadShot = () => {
     const data = shotRef.current?.()
@@ -713,6 +752,15 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                     <Camera className="h-3 w-3" /> Рендер
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={aiRender}
+                  disabled={aiLoading}
+                  title="Нейросетевая визуализация (pollinations.ai, FLUX)"
+                  className="inline-flex items-center gap-1 rounded-lg bg-violet-600/90 px-2.5 py-1 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3" /> AI-рендер
+                </button>
                 {opened && (
                   <button
                     type="button"
@@ -764,6 +812,59 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 <Save className="h-4 w-4" /> Сохранить в реестр
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* AI-визуализация */}
+      {aiUrl && (
+        <div className="rounded-2xl border border-black/5 bg-white p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <Sparkles className="h-4 w-4 text-violet-600" /> AI-визуализация сценария
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={aiRender}
+                disabled={aiLoading}
+                className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2.5 py-1 text-xs font-medium text-black/60 hover:bg-black/10 disabled:opacity-50"
+              >
+                <RefreshCw className="h-3 w-3" /> Ещё вариант
+              </button>
+              <a
+                href={aiUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0071E3] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0066CC]"
+              >
+                <Download className="h-3 w-3" /> Скачать
+              </a>
+            </div>
+          </div>
+          {aiLoading && (
+            <div className="rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-700">
+              Генерация изображения нейросетью — обычно 10–30 секунд…
+            </div>
+          )}
+          {aiError && (
+            <div className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">
+              Не удалось получить изображение — сервис может быть перегружен, попробуйте ещё раз
+            </div>
+          )}
+          <img
+            src={aiUrl}
+            alt="AI-рендер сценария застройки"
+            onLoad={() => setAiLoading(false)}
+            onError={() => {
+              setAiLoading(false)
+              setAiError(true)
+            }}
+            className={`w-full rounded-xl border border-black/10 ${aiLoading ? 'hidden' : ''}`}
+          />
+          <div className="mt-2 text-[11px] text-black/40">
+            Нейросетевая визуализация по параметрам сценария — pollinations.ai (FLUX). Ракурс и
+            детали интерпретируются ИИ и могут отличаться от точной геометрии плана.
           </div>
         </div>
       )}
