@@ -866,7 +866,7 @@ export function Messenger({
             <div className="relative">
               {attachOpen && (
                 <>
-                  <div className="fixed inset-0 z-10" onClick={() => setAttachOpen(false)} />
+                  <div className="fixed left-0 top-0 z-10 h-[125vh] w-[125vw]" onClick={() => setAttachOpen(false)} />
                   <div className="absolute bottom-full left-0 z-20 mb-2 w-60 overflow-hidden rounded-xl border border-black/10 bg-white shadow-xl">
                     <button
                       type="button"

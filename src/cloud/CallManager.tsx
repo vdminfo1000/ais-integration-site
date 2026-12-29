@@ -458,7 +458,7 @@ export const CallManager = forwardRef<
     const embedded = !expanded && !!portalEl
     const frame = embedded
       ? 'absolute inset-0 z-30'
-      : 'fixed inset-0 z-50'
+      : 'fixed left-0 top-0 z-50 h-[125vh] w-[125vw]'
 
     const expandBtn = (dark: boolean) =>
       portalEl ? (

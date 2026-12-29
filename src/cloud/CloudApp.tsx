@@ -95,7 +95,7 @@ function LoginForm({ onLogin }: { onLogin: (u: CloudUser) => void }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F5F5F7] px-4">
+    <div className="flex min-h-[125vh] items-center justify-center bg-[#F5F5F7] px-4">
       <form
         onSubmit={submit}
         className="w-full max-w-sm rounded-3xl border border-black/10 bg-white p-8 shadow-sm"
@@ -624,7 +624,7 @@ export function CloudApp() {
 
   if (booting) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-[#6E6E73]">
+      <div className="flex min-h-[125vh] items-center justify-center text-sm text-[#6E6E73]">
         Загрузка…
       </div>
     )
@@ -749,7 +749,7 @@ export function CloudApp() {
   )
 
   return (
-    <div className={`flex h-screen overflow-hidden ${night ? 'cloud-night' : ''}`}>
+    <div className={`flex h-[125vh] overflow-hidden ${night ? 'cloud-night' : ''}`}>
       <aside className="hidden w-64 shrink-0 flex-col border-r border-black/10 bg-white md:flex">
         <div className="border-b border-black/10 px-5 py-4">
           <div className="flex items-center gap-2.5">

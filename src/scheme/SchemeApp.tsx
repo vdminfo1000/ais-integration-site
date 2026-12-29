@@ -859,11 +859,11 @@ export function SchemeApp() {
   )
 
   if (authState === 'loading') {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-[#6E6E73]">Загрузка…</div>
+    return <div className="flex min-h-[125vh] items-center justify-center text-sm text-[#6E6E73]">Загрузка…</div>
   }
   if (authState === 'denied') {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="flex min-h-[125vh] items-center justify-center px-4">
         <div className="max-w-sm rounded-3xl border border-black/10 bg-white p-8 text-center">
           <DraftingCompass className="mx-auto h-8 w-8 text-[#86868B]" />
           <h1 className="mt-3 text-lg font-semibold">Исполнительные схемы</h1>
@@ -901,7 +901,7 @@ export function SchemeApp() {
     'w-full rounded-lg px-3 py-1.5 text-left text-[11px] text-[#86868B] transition-colors hover:bg-black/5'
 
   return (
-    <div ref={rootRef} className="flex h-screen min-h-0 flex-col bg-[#F5F5F7]">
+    <div ref={rootRef} className="flex h-[125vh] min-h-0 flex-col bg-[#F5F5F7]">
       {/* верхняя панель */}
       <header className="flex items-center gap-2 border-b border-black/10 bg-white px-4 py-2.5">
         <DraftingCompass className="h-5 w-5 shrink-0 text-[#0071E3]" />
@@ -943,7 +943,7 @@ export function SchemeApp() {
           </button>
           {saveAs && (
             <>
-              <div className="fixed inset-0 z-10" onClick={() => setSaveAs(null)} />
+              <div className="fixed left-0 top-0 z-10 h-[125vh] w-[125vw]" onClick={() => setSaveAs(null)} />
               <div className="absolute right-0 top-full z-20 mt-1 w-60 rounded-xl border border-black/10 bg-white p-1.5 shadow-xl">
                 {saveAs === 'menu' && (
                   <>
