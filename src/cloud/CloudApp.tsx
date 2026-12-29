@@ -62,9 +62,9 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'control', title: 'Контроль', icon: ShieldCheck },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
+  { id: 'stock', title: 'Склад', icon: Warehouse },
   { id: 'mach', title: 'Машины и механизмы', icon: Truck },
   { id: 'skud', title: 'СКУД', icon: Fingerprint },
-  { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
 
 type Page =
