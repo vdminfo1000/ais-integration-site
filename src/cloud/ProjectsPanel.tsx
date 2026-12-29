@@ -37,8 +37,6 @@ const OBJ_AREAS = [
   { id: 'documentation', title: 'П и РД' },
   { id: 'journals', title: 'Журналы' },
   { id: 'schemes', title: 'Исполнительная документация' },
-  { id: 'vor', title: 'ВОР' },
-  { id: 'vom', title: 'Ведомость материалов' },
   { id: 'stock', title: 'Склад' },
   { id: 'analytics', title: 'Аналитика' },
 ]

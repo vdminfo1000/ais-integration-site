@@ -92,9 +92,9 @@ const PROJECT_ROLE_AREAS = [
     'other'                 => ['schemes'],
 ];
 /* Вкладки среды объекта, которые техподдержка может выдать участнику */
-const OBJ_TAB_AREAS = ['schemes', 'analytics', 'documentation', 'vor', 'vom', 'journals', 'stock'];
+const OBJ_TAB_AREAS = ['schemes', 'analytics', 'documentation', 'journals', 'stock'];
 /* Вкладки, которые участник получает по умолчанию в дополнение к инструментам роли */
-const OBJ_COMMON_AREAS = ['documentation', 'vor', 'vom', 'journals', 'stock'];
+const OBJ_COMMON_AREAS = ['documentation', 'journals', 'stock'];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -730,8 +730,8 @@ function fs_public(array $it): array {
 
 const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock', 'acts'];
 const OBJ_KIND_AREA = [
-    'vor' => 'vor',
-    'vom' => 'vom',
+    'vor' => 'schemes',
+    'vom' => 'schemes',
     'journal' => 'journals',
     'stock' => 'stock',
     'acts' => 'schemes',

@@ -5,7 +5,6 @@ import {
   BookOpen,
   Briefcase,
   Building2,
-  ClipboardList,
   Cloud,
   DraftingCompass,
   FileText,
@@ -19,7 +18,6 @@ import {
   Minus,
   Moon,
   NotebookPen,
-  Package,
   Sun,
   Warehouse,
   X,
@@ -57,8 +55,6 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
-  { id: 'vor', title: 'ВОР', icon: ClipboardList },
-  { id: 'vom', title: 'Ведомость материалов', icon: Package },
   { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
 
@@ -301,9 +297,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'journals' ? (
               /* журналы работ этого объекта: ОЖР + спецжурналы */
               <JournalPanel companyId={companyId ?? ''} projectId={open.id} />
-            ) : cur === 'vor' || cur === 'vom' || cur === 'stock' ? (
-              /* ведомости/склад этого объекта */
-              <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind={cur} />
+            ) : cur === 'stock' ? (
+              /* склад этого объекта */
+              <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind="stock" />
             ) : (
               cur && <AreaPanel id={cur} companyId={companyId} />
             )}
@@ -1385,7 +1381,7 @@ function ExecDocs({
   companyId: string
   project: CloudProject
 }) {
-  const [sub, setSub] = useState<'acts' | 'schemes'>('acts')
+  const [sub, setSub] = useState<'acts' | 'schemes' | 'vor' | 'vom'>('acts')
   return (
     <div>
       <div className="mb-4 flex gap-1.5">
@@ -1393,6 +1389,8 @@ function ExecDocs({
           [
             ['acts', 'Реестр актов'],
             ['schemes', 'Исполнительные схемы'],
+            ['vor', 'ВОР'],
+            ['vom', 'Ведомость материалов'],
           ] as const
         ).map(([id, t]) => (
           <button
@@ -1409,8 +1407,10 @@ function ExecDocs({
       </div>
       {sub === 'acts' ? (
         <ObjPanel companyId={companyId} projectId={project.id} kind="acts" />
-      ) : (
+      ) : sub === 'schemes' ? (
         <SchemeList companyId={companyId} project={project} />
+      ) : (
+        <ObjPanel companyId={companyId} projectId={project.id} kind={sub} />
       )}
     </div>
   )
