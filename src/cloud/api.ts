@@ -258,9 +258,10 @@ export interface SchemeDoc {
   materials: { id: string; name: string; unit: string; qty: string }[]
 }
 
-export async function cloudSchemes(companyId: string) {
+export async function cloudSchemes(companyId: string, projectId = '') {
   return request<{ schemes: SchemeListItem[] }>(
-    `cloud_schemes&company_id=${encodeURIComponent(companyId)}`,
+    `cloud_schemes&company_id=${encodeURIComponent(companyId)}` +
+      (projectId ? `&project_id=${encodeURIComponent(projectId)}` : ''),
   )
 }
 

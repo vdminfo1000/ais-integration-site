@@ -68,7 +68,7 @@ export function SchemeList({
       setList([])
       return
     }
-    cloudSchemes(companyId)
+    cloudSchemes(companyId, project.id)
       .then((r) => setList(r.schemes.filter((s) => s.project_id === project.id)))
       .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
   }, [companyId, project.id])

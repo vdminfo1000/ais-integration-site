@@ -622,6 +622,31 @@ function require_scheme_access(array $cu, string $companyId, array $companiesFil
     return $company;
 }
 
+/* Доступ к схемам в контексте объекта: раздел среды ИЛИ вкладка «Исполнительная документация»
+   компании-участника объекта */
+function require_scheme_obj_access(array $cu, string $companyId, string $projectId, array $companiesFile): void {
+    require_company_access($cu, $companyId, $companiesFile);
+    $company = null;
+    foreach ($companiesFile['companies'] as $c) {
+        if ($c['id'] === $companyId) { $company = $c; break; }
+    }
+    $eff = cloud_is_support_user($cu, $companiesFile)
+        ? ($company ? company_role_areas($company) : [])
+        : array_intersect($cu['areas'] ?? [], $company ? company_role_areas($company) : []);
+    if (in_array('schemes', $eff, true)) return;
+    if ($projectId !== '') {
+        global $CLOUD_PROJECTS_FILE;
+        $p = project_by_id(read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]), $projectId);
+        foreach ($p['companies'] ?? [] as $m) {
+            if (($m['company_id'] ?? '') === $companyId
+                && in_array('schemes', member_obj_areas($m), true)) {
+                return;
+            }
+        }
+    }
+    respond(403, ['error' => 'Модуль исполнительных схем недоступен']);
+}
+
 /* Доступ к произвольному разделу среды: член среды + раздел открыт ролями компании и правами пользователя */
 function require_area_access(array $cu, string $companyId, string $area, array $companiesFile): array {
     require_company_access($cu, $companyId, $companiesFile);
@@ -1358,10 +1383,6 @@ switch ($action) {
             if ($c['id'] === $cid) { $company = $c; break; }
         }
         if (!$company) respond(404, ['error' => 'Компания не найдена']);
-        $eff = array_values(array_intersect(
-            array_intersect($cu['areas'] ?? [], CLOUD_AREAS),
-            company_role_areas($company)
-        ));
         $out = [];
         foreach ($store['list'] as $p) {
             $role = null;
@@ -1377,15 +1398,11 @@ switch ($action) {
             $pub = public_project($p, $companiesFile);
             $pub['my_role'] = $role;
             $pub['my_role_title'] = PROJECT_ROLES[$role] ?? $role;
-            /* вкладки объекта: явный набор участника либо набор по роли + общие вкладки;
-               schemes/analytics дополнительно ограничены правами пользователя и компании */
+            /* вкладки объекта: явный набор участника либо набор по роли + общие вкладки */
             $allowed = is_array($mAreas)
                 ? array_values(array_intersect($mAreas, OBJ_TAB_AREAS))
                 : array_merge(PROJECT_ROLE_AREAS[$role] ?? [], OBJ_COMMON_AREAS);
-            $pub['my_areas'] = array_values(array_unique(array_merge(
-                array_intersect($allowed, $eff),
-                array_intersect($allowed, OBJ_COMMON_AREAS)
-            )));
+            $pub['my_areas'] = array_values(array_unique($allowed));
             $out[] = $pub;
         }
         respond(200, ['projects' => $out, 'stages' => PROJECT_STAGES]);
@@ -2665,7 +2682,8 @@ switch ($action) {
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
         $cid = (string)($_GET['company_id'] ?? '');
-        require_scheme_access($cu, $cid, $companiesFile);
+        $pid = (string)($_GET['project_id'] ?? '');
+        require_scheme_obj_access($cu, $cid, $pid, $companiesFile);
         $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
         $out = [];
         foreach ($schemesFile['schemes'] ?? [] as $s) {
@@ -2690,7 +2708,11 @@ switch ($action) {
         $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
         $cid = scheme_company_id($schemesFile, $id);
         if (!$cid) respond(404, ['error' => 'Схема не найдена']);
-        require_scheme_access($cu, $cid, $companiesFile);
+        $spid = '';
+        foreach ($schemesFile['schemes'] as $s) {
+            if ($s['id'] === $id) { $spid = (string)($s['project_id'] ?? ''); break; }
+        }
+        require_scheme_obj_access($cu, $cid, $spid, $companiesFile);
         foreach ($schemesFile['schemes'] as $s) {
             if ($s['id'] === $id) {
                 respond(200, ['scheme' => [
@@ -2713,7 +2735,8 @@ switch ($action) {
         check_csrf();
         $in = body_json(MAX_SCHEME_BODY);
         $cid = (string)($in['company_id'] ?? '');
-        require_scheme_access($cu, $cid, $companiesFile);
+        $projectId = mb_substr(trim((string)($in['project_id'] ?? '')), 0, 40);
+        require_scheme_obj_access($cu, $cid, $projectId, $companiesFile);
         $id = (string)($in['id'] ?? '');
         $name = mb_substr(trim((string)($in['name'] ?? '')), 0, 200);
         if ($name === '') $name = 'Исполнительная схема';
@@ -2724,7 +2747,6 @@ switch ($action) {
         $volumes = is_array($in['volumes'] ?? null) ? $in['volumes'] : [];
         $materials = is_array($in['materials'] ?? null) ? $in['materials'] : [];
         /* привязка к объекту — компания должна быть участником */
-        $projectId = mb_substr(trim((string)($in['project_id'] ?? '')), 0, 40);
         if ($projectId !== '') {
             $pj = read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]);
             $p = project_by_id($pj, $projectId);
@@ -2777,7 +2799,11 @@ switch ($action) {
         $schemesFile = read_json($CLOUD_SCHEMES_FILE, ['schemes' => []]);
         $cid = scheme_company_id($schemesFile, $id);
         if (!$cid) respond(404, ['error' => 'Схема не найдена']);
-        require_scheme_access($cu, $cid, $companiesFile);
+        $spid = '';
+        foreach ($schemesFile['schemes'] as $s) {
+            if ($s['id'] === $id) { $spid = (string)($s['project_id'] ?? ''); break; }
+        }
+        require_scheme_obj_access($cu, $cid, $spid, $companiesFile);
         $ok = update_json($CLOUD_SCHEMES_FILE, ['schemes' => []], function (&$f) use ($id) {
             $before = count($f['schemes'] ?? []);
             $f['schemes'] = array_values(array_filter($f['schemes'] ?? [], fn($s) => ($s['id'] ?? '') !== $id));
