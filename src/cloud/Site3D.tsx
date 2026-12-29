@@ -272,18 +272,35 @@ export function Site3D({
       const cx = p.w / 2
       const cz = p.h / 2
 
-      /* земля с текстурой травы */
+      /* туман глубины — земля уходит за горизонт */
+      scene.fog = new THREE.Fog(0xdfe9f2, rad * 2.2, rad * 6)
+
+      /* базовая земля до горизонта */
       const grassTex = new THREE.CanvasTexture(grassCanvas())
       grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping
-      grassTex.repeat.set(p.w / 24, p.h / 24)
+      grassTex.repeat.set((rad * 7) / 24, (rad * 7) / 24)
       grassTex.colorSpace = THREE.SRGBColorSpace
       const ground = new THREE.Mesh(
-        new THREE.BoxGeometry(p.w + 8, 0.6, p.h + 8),
+        new THREE.PlaneGeometry(rad * 7, rad * 7),
         new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }),
       )
-      ground.position.set(0, -0.32, 0)
+      ground.rotation.x = -Math.PI / 2
+      ground.position.y = -0.06
       ground.receiveShadow = true
       scene.add(ground)
+
+      /* площадка участка — только для прямоугольного (без кадастрового контура) */
+      if (!poly || poly.length < 3) {
+        const slabTex = grassTex.clone()
+        slabTex.repeat.set(p.w / 24, p.h / 24)
+        const siteSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(p.w, 0.5, p.h),
+          new THREE.MeshStandardMaterial({ map: slabTex, roughness: 1 }),
+        )
+        siteSlab.position.set(0, -0.28, 0)
+        siteSlab.receiveShadow = true
+        scene.add(siteSlab)
+      }
 
       /* спутниковая подложка по рамке участка */
       if (satImg) {
@@ -339,7 +356,7 @@ export function Site3D({
         scene.add(line)
       }
 
-      if (p.setback > 0) {
+      if (p.setback > 0 && (!poly || poly.length < 3)) {
         const sb = new THREE.Mesh(
           new THREE.BoxGeometry(p.w - p.setback * 2, 0.64, p.h - p.setback * 2),
           new THREE.MeshStandardMaterial({ color: 0xc9cec4, roughness: 1 }),
