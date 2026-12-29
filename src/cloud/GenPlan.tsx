@@ -118,6 +118,8 @@ type Bld = {
   t: BldT
   /* башни на стилобате (для t='podium') */
   kids?: Bld[]
+  /* зоны отдыха на кровле стилобата */
+  zones?: { x: number; y: number; w: number; h: number }[]
   /* нормативная прилегающая территория (школа/детсад) */
   terr?: { x: number; y: number; w: number; h: number }
 }
@@ -387,6 +389,13 @@ type Spec = {
   podiumF: number
   /* число башен на стилобате */
   towers: number
+  /* расстояние между башнями на стилобате, м */
+  towerGap: number
+  /* зоны отдыха на стилобате: none / shared — общая / single — одиночные */
+  zoneMode: 'none' | 'shared' | 'single'
+  /* число одиночных зон и их размер (сторона, м) */
+  zoneCount: number
+  zoneSize: number
   /* количество объектов */
   qty: number
   /* вместимость, детей (school/kinder) */
@@ -443,20 +452,27 @@ function specItems(specs: Spec[], rng: () => number): Item[] {
           }),
         })
       } else if (s.form === 'podium') {
-        /* башни на едином стилобате: форма и площадь подиума — по сетке башен */
+        /* башни на едином стилобате: форма и площадь подиума — по сетке башен,
+           зоны отдыха на кровле по выбранному режиму */
         const n = Math.max(1, Math.round(s.towers))
-        const gap = 6
+        const gap = Math.max(2, s.towerGap || 6)
         items.push({
           w: s.w,
           h: s.h,
           make: (x, y, w, h, r) => {
+            /* общая зона отдыха — резерв полосы ~35% длинной стороны */
+            const shared = s.zoneMode === 'shared' && w >= h ? { side: 'x' as const } : s.zoneMode === 'shared' ? { side: 'y' as const } : null
+            const zw = shared?.side === 'x' ? Math.max(14, w * 0.35) : 0
+            const zh = shared?.side === 'y' ? Math.max(14, h * 0.35) : 0
+            const aw = w - zw - (zw ? gap : 0)
+            const ah = h - zh - (zh ? gap : 0)
             /* сетка башен на подиуме: вариативное число колонок */
             const cols = Math.max(1, Math.min(n, 1 + Math.floor(r() * n)))
             const rows = Math.ceil(n / cols)
-            const tw = Math.min(w * 0.9, (w - gap * (cols - 1)) / cols)
-            const th = Math.min(h * 0.9, (h - gap * (rows - 1)) / rows)
-            const ox = (w - (cols * tw + gap * (cols - 1))) / 2
-            const oy = (h - (rows * th + gap * (rows - 1))) / 2
+            const tw = Math.max(6, Math.min(aw * 0.9, (aw - gap * (cols - 1)) / cols))
+            const th = Math.max(6, Math.min(ah * 0.9, (ah - gap * (rows - 1)) / rows))
+            const ox = (aw - (cols * tw + gap * (cols - 1))) / 2
+            const oy = (ah - (rows * th + gap * (rows - 1))) / 2
             const kids: Bld[] = []
             for (let k = 0; k < n; k++) {
               const c = k % cols
@@ -470,7 +486,40 @@ function specItems(specs: Spec[], rng: () => number): Item[] {
                 t: s.type === 'office' ? 'office' : 'tower',
               })
             }
-            return { x, y, w, h, f: Math.max(1, s.podiumF), t: 'podium', kids }
+            const zones: { x: number; y: number; w: number; h: number }[] = []
+            if (shared?.side === 'x') zones.push({ x: x + aw + gap, y: y + 3, w: zw - 6, h: h - 6 })
+            else if (shared?.side === 'y') zones.push({ x: x + 3, y: y + ah + gap, w: w - 6, h: zh - 6 })
+            else if (s.zoneMode === 'single') {
+              /* одиночные зоны отдыха в свободных местах кровли */
+              const zs = Math.max(4, s.zoneSize || 10)
+              const clear = 2
+              for (let zi = 0; zi < Math.max(1, Math.round(s.zoneCount)); zi++) {
+                for (let a = 0; a < 160; a++) {
+                  const zx = x + 3 + r() * Math.max(0, w - 6 - zs)
+                  const zy = y + 3 + r() * Math.max(0, h - 6 - zs)
+                  const ok =
+                    kids.every(
+                      (k) =>
+                        zx + zs + clear <= k.x ||
+                        k.x + k.w + clear <= zx ||
+                        zy + zs + clear <= k.y ||
+                        k.y + k.h + clear <= zy,
+                    ) &&
+                    zones.every(
+                      (z0) =>
+                        zx + zs + clear <= z0.x ||
+                        z0.x + z0.w + clear <= zx ||
+                        zy + zs + clear <= z0.y ||
+                        z0.y + z0.h + clear <= zy,
+                    )
+                  if (ok) {
+                    zones.push({ x: zx, y: zy, w: zs, h: zs })
+                    break
+                  }
+                }
+              }
+            }
+            return { x, y, w, h, f: Math.max(1, s.podiumF), t: 'podium', kids, zones }
           },
         })
       } else {
@@ -697,6 +746,20 @@ function PlanSvg({
             stroke="#fff"
             strokeWidth={0.6}
           />
+          {/* зоны отдыха на стилобате */}
+          {(b.zones ?? []).map((z0, j) => (
+            <rect
+              key={`z${j}`}
+              x={z0.x}
+              y={z0.y}
+              width={z0.w}
+              height={z0.h}
+              fill="#7CB369"
+              opacity={0.85}
+              stroke="#fff"
+              strokeWidth={0.4}
+            />
+          ))}
           {/* башни на стилобате */}
           {(b.kids ?? []).map((k, j) => (
             <rect
@@ -795,9 +858,25 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [satOn, setSatOn] = useState(false)
   const [satLoading, setSatLoading] = useState(false)
   const [step, setStep] = useState<1 | 2>(1)
+  const newSpec = (): Spec => ({
+    type: 'house',
+    form: 'section',
+    w: 50,
+    h: 14,
+    fmin: 9,
+    fmax: 17,
+    podiumF: 2,
+    towers: 3,
+    towerGap: 8,
+    zoneMode: 'shared',
+    zoneCount: 2,
+    zoneSize: 12,
+    qty: 1,
+    capacity: 0,
+  })
   const [specs, setSpecs] = useState<Spec[]>([
-    { type: 'house', form: 'section', w: 60, h: 14, fmin: 9, fmax: 17, podiumF: 2, towers: 3, qty: 2, capacity: 0 },
-    { type: 'house', form: 'podium', w: 70, h: 40, fmin: 17, fmax: 25, podiumF: 2, towers: 3, qty: 1, capacity: 0 },
+    { ...newSpec(), w: 60, qty: 2 },
+    { ...newSpec(), form: 'podium', w: 70, h: 40, fmin: 17, fmax: 25 },
   ])
 
   /* загрузка участка по кадастровому номеру (ПКК Росреестра через прокси) */
@@ -1291,12 +1370,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  setSpecs((s) => [
-                    ...s,
-                    { type: 'house', form: 'section', w: 50, h: 14, fmin: 9, fmax: 17, podiumF: 2, towers: 3, qty: 1, capacity: 0 },
-                  ])
-                }
+                onClick={() => setSpecs((s) => [...s, newSpec()])}
                 className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2 py-1 text-xs font-medium text-black/60 hover:bg-black/10"
               >
                 <Plus className="h-3 w-3" /> Объект
@@ -1306,7 +1380,10 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
               {specs.map((s, i) => {
                 const set = (k: keyof Spec, v: number | string) =>
                   setSpecs((l) => l.map((x, j) => (j === i ? ({ ...x, [k]: v } as Spec) : x)))
-                const num = (k: 'w' | 'h' | 'fmin' | 'fmax' | 'podiumF' | 'towers' | 'qty' | 'capacity', lb: string) => (
+                const num = (
+                  k: 'w' | 'h' | 'fmin' | 'fmax' | 'podiumF' | 'towers' | 'towerGap' | 'zoneCount' | 'zoneSize' | 'qty' | 'capacity',
+                  lb: string,
+                ) => (
                   <label key={k} className="block">
                     <span className="mb-0.5 block text-[11px] text-black/45">{lb}</span>
                     <input
@@ -1354,7 +1431,24 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                       {!inst && s.form === 'podium' && num('w', 'Стилобат: длина, м')}
                       {!inst && s.form === 'podium' && num('h', 'Стилобат: ширина, м')}
                       {!inst && s.form === 'podium' && num('towers', 'Башен')}
+                      {!inst && s.form === 'podium' && num('towerGap', 'Между башнями, м')}
                       {!inst && s.form === 'podium' && num('podiumF', 'Эт. нижнего уровня')}
+                      {!inst && s.form === 'podium' && (
+                        <label className="block">
+                          <span className="mb-0.5 block text-[11px] text-black/45">Зона отдыха</span>
+                          <select
+                            className={inputCls}
+                            value={s.zoneMode}
+                            onChange={(e) => set('zoneMode', e.target.value)}
+                          >
+                            <option value="none">Нет</option>
+                            <option value="shared">Общая зона</option>
+                            <option value="single">Одиночные зоны</option>
+                          </select>
+                        </label>
+                      )}
+                      {!inst && s.form === 'podium' && s.zoneMode === 'single' && num('zoneCount', 'Зон')}
+                      {!inst && s.form === 'podium' && s.zoneMode === 'single' && num('zoneSize', 'Размер зоны, м')}
                       {!inst && num('fmin', s.form === 'podium' ? 'Эт. башен от' : 'Эт. от')}
                       {!inst && num('fmax', s.form === 'podium' ? 'Эт. башен до' : 'Эт. до')}
                       {inst && num('capacity', 'Вместимость, детей')}

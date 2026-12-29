@@ -21,6 +21,8 @@ export interface BldGeom {
   t: 'slab' | 'tower' | 'office' | 'school' | 'kinder' | 'podium'
   /* башни на стилобате */
   kids?: BldGeom[]
+  /* зоны отдыха на кровле стилобата */
+  zones?: { x: number; y: number; w: number; h: number }[]
   /* прилегающая территория (школа/детсад) */
   terr?: { x: number; y: number; w: number; h: number }
 }
@@ -515,6 +517,16 @@ export function Site3D({
           strip.position.set(x, podH * 0.52, z)
           scene.add(strip)
           addCornice(b.w, b.h, x, z, podH + 0.2)
+          /* зоны отдыха на кровле подиума */
+          for (const z0 of b.zones ?? []) {
+            const zm = new THREE.Mesh(
+              new THREE.BoxGeometry(z0.w, 0.5, z0.h),
+              new THREE.MeshStandardMaterial({ color: 0x5da24e, roughness: 0.95 }),
+            )
+            zm.position.set(z0.x - cx + z0.w / 2, podH + 0.25, z0.y - cz + z0.h / 2)
+            zm.receiveShadow = true
+            scene.add(zm)
+          }
           /* башни на кровле подиума */
           for (const k of b.kids ?? []) {
             const kx = k.x - cx + k.w / 2
