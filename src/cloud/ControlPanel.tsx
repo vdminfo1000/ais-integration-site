@@ -9,6 +9,7 @@ import {
   type ObjKind,
   type ObjRecord,
 } from './api'
+import { ClashCheck } from './ClashCheck'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -49,6 +50,8 @@ type SubDef = {
   addTitle: string
   empty: string
   nameLabel: string
+  /* показать кнопку проверки коллизий IFC */
+  clash?: boolean
   fields: FieldDef[]
   cols: { label: string; key: string; type?: 'date' | 'state' | 'files' | 'qty' }[]
 }
@@ -483,6 +486,7 @@ const DEV_SUBS: SubDef[] = [
     kind: 'dev_coll',
     title: 'Проверка коллизий',
     addTitle: 'Добавить коллизию',
+    clash: true,
     empty: 'Коллизий нет — добавьте результаты проверки коллизий модели',
     nameLabel: 'Коллизия / элементы',
     fields: [
@@ -723,7 +727,11 @@ function RegistryTable({
     <div className="overflow-hidden rounded-2xl border border-black/10 bg-white">
       <div className="flex items-center justify-between border-b border-black/10 px-5 py-3">
         <div className="text-sm font-semibold">{cfg.title}</div>
-        <button
+        <div className="flex items-center gap-2">
+          {cfg.clash && (
+            <ClashCheck companyId={companyId} projectId={projectId} onDone={load} />
+          )}
+          <button
           type="button"
           onClick={() => {
             setForm(EMPTY_FORM)
@@ -733,9 +741,10 @@ function RegistryTable({
           }}
           className="flex items-center gap-1.5 rounded-xl bg-[#0071E3] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0062c4]"
         >
-          <Plus className="h-4 w-4" />
-          {cfg.addTitle}
-        </button>
+            <Plus className="h-4 w-4" />
+            {cfg.addTitle}
+          </button>
+        </div>
       </div>
 
       {(addOpen || editId) && (
