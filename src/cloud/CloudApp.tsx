@@ -230,7 +230,7 @@ function UserProjects({ companyId }: { companyId: string | null }) {
     )
     /* во вкладке объекта «Исполнительные схемы» — список схем с просмотром,
        а не редактор; название вкладки отличается от раздела среды */
-    const tabTitle = (id: string) => (id === 'schemes' ? 'Исполнительные схемы' : '')
+    const tabTitle = (id: string) => (id === 'schemes' ? 'Исполнительная документация' : '')
     const cur = tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? '')
     return (
       <div>
@@ -294,7 +294,8 @@ function UserProjects({ companyId }: { companyId: string | null }) {
               })}
             </div>
             {cur === 'schemes' ? (
-              <SchemeList companyId={companyId ?? ''} project={open} />
+              /* исполнительная документация: реестр актов + схемы */
+              <ExecDocs companyId={companyId ?? ''} project={open} />
             ) : cur === 'analytics' ? (
               /* аналитика только по этому объекту */
               <AnalyticsView projects={[open]} stages={stages} single />
@@ -1376,6 +1377,45 @@ function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: s
         projectId={projectId}
         stage={stage}
       />
+    </div>
+  )
+}
+
+/* вкладка «Исполнительная документация»: реестр актов + исполнительные схемы */
+function ExecDocs({
+  companyId,
+  project,
+}: {
+  companyId: string
+  project: CloudProject
+}) {
+  const [sub, setSub] = useState<'acts' | 'schemes'>('acts')
+  return (
+    <div>
+      <div className="mb-4 flex gap-1.5">
+        {(
+          [
+            ['acts', 'Реестр актов'],
+            ['schemes', 'Исполнительные схемы'],
+          ] as const
+        ).map(([id, t]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setSub(id)}
+            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+              sub === id ? 'bg-[#0071E3] text-white' : 'bg-white text-[#1D1D1F] hover:bg-black/5'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {sub === 'acts' ? (
+        <ObjPanel companyId={companyId} projectId={project.id} kind="acts" />
+      ) : (
+        <SchemeList companyId={companyId} project={project} />
+      )}
     </div>
   )
 }

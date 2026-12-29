@@ -50,7 +50,23 @@ const TITLES: Record<ObjKind, { title: string; add: string; empty: string }> = {
     add: 'Добавить материал',
     empty: 'Записей нет — добавьте поставленные или планируемые материалы',
   },
+  acts: {
+    title: 'Реестр актов',
+    add: 'Добавить акт',
+    empty: 'Актов нет — добавьте исполнительные акты объекта',
+  },
 }
+
+const ACT_TYPES = [
+  'Акт освидетельствования скрытых работ (АОСР)',
+  'Акт освидетельствования ответственных конструкций',
+  'Акт освидетельствования геодезической разбивочной основы',
+  'Акт освидетельствования участков сетей инженерно-технического обеспечения',
+  'Акт промежуточной приёмки ответственных конструкций',
+  'Акт испытаний и опрессовок',
+  'Акт технической готовности объекта',
+  'Акт приёмки материалов (входной контроль)',
+]
 
 const EMPTY_FORM: ObjFields = {
   name: '',
@@ -179,7 +195,9 @@ export function ObjPanel({
               ? 'Журнал'
               : kind === 'vom' || kind === 'stock'
                 ? 'Наименование материала'
-                : 'Наименование работы'}
+                : kind === 'acts'
+                  ? 'Наименование акта'
+                  : 'Наименование работы'}
           </span>
           {kind === 'journal' ? (
             <>
@@ -203,7 +221,45 @@ export function ObjPanel({
             />
           )}
         </label>
-        {kind !== 'journal' && (
+        {kind === 'acts' && (
+          <>
+            <label className="block md:col-span-2">
+              <span className="mb-1 block text-xs text-black/50">Тип акта</span>
+              <input
+                className={inputCls}
+                list="obj-act-types"
+                value={form.journal ?? ''}
+                onChange={(e) => set('journal', e.target.value)}
+              />
+              <datalist id="obj-act-types">
+                {ACT_TYPES.map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </label>
+            <label className="block md:col-span-1">
+              <span className="mb-1 block text-xs text-black/50">Дата</span>
+              <input
+                type="date"
+                className={inputCls}
+                value={form.date ?? ''}
+                onChange={(e) => set('date', e.target.value)}
+              />
+            </label>
+            <label className="block md:col-span-3">
+              <span className="mb-1 block text-xs text-black/50">
+                Выполненные работы / участок
+              </span>
+              <input
+                className={inputCls}
+                value={form.doc_section ?? ''}
+                onChange={(e) => set('doc_section', e.target.value)}
+                placeholder="напр. устройство фундаментов · оси 1–5, А–Б"
+              />
+            </label>
+          </>
+        )}
+        {kind !== 'journal' && kind !== 'acts' && (
           <>
             <label className="block md:col-span-1">
               <span className="mb-1 block text-xs text-black/50">Ед. изм.</span>
@@ -307,7 +363,7 @@ export function ObjPanel({
             </label>
           </>
         )}
-        {(kind === 'vor' || kind === 'vom' || kind === 'stock') && (
+        {(kind === 'vor' || kind === 'vom' || kind === 'stock' || kind === 'acts') && (
           <label className="block md:col-span-4">
             <span className="mb-1 block text-xs text-black/50">Примечание</span>
             <input
@@ -346,6 +402,15 @@ export function ObjPanel({
         <th className="px-5 py-3 font-medium">Автор</th>
         <th className="w-24 px-5 py-3" />
       </tr>
+    ) : kind === 'acts' ? (
+      <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wider text-black/40">
+        <th className="px-5 py-3 font-medium">Наименование акта</th>
+        <th className="px-5 py-3 font-medium">Тип акта</th>
+        <th className="px-5 py-3 font-medium">Работы / участок</th>
+        <th className="px-5 py-3 font-medium">Дата</th>
+        <th className="px-5 py-3 font-medium">Примечание</th>
+        <th className="w-24 px-5 py-3" />
+      </tr>
     ) : kind === 'stock' ? (
       <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wider text-black/40">
         <th className="px-5 py-3 font-medium">Материал</th>
@@ -378,6 +443,14 @@ export function ObjPanel({
           <td className="px-5 py-3 text-sm font-medium text-black/85">{r.journal}</td>
           <td className="px-5 py-3 text-sm text-black/80">{r.text}</td>
           <td className="whitespace-nowrap px-5 py-3 text-sm text-black/50">{r.by}</td>
+        </>
+      ) : kind === 'acts' ? (
+        <>
+          <td className="px-5 py-3 text-sm font-medium text-black/85">{r.name}</td>
+          <td className="px-5 py-3 text-sm text-black/70">{r.journal || '—'}</td>
+          <td className="px-5 py-3 text-sm text-black/70">{r.doc_section || '—'}</td>
+          <td className="whitespace-nowrap px-5 py-3 text-sm text-black/70">{fmtDate(r.date)}</td>
+          <td className="px-5 py-3 text-sm text-black/50">{r.note || '—'}</td>
         </>
       ) : kind === 'stock' ? (
         <>
