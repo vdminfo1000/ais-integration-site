@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Box,
+  Camera,
   FileText,
   Plus,
   RefreshCw,
@@ -411,6 +412,16 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
   const [landSel, setLandSel] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const shotRef = useRef<(() => string) | null>(null)
+
+  const downloadShot = () => {
+    const data = shotRef.current?.()
+    if (!data) return
+    const a = document.createElement('a')
+    a.href = data
+    a.download = 'genplan-3d.png'
+    a.click()
+  }
 
   const loadSaved = () =>
     cloudObjList(companyId, projectId, 'genplan')
@@ -692,6 +703,16 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 >
                   <Box className="h-3 w-3" /> 3D
                 </button>
+                {view === '3d' && (
+                  <button
+                    type="button"
+                    onClick={downloadShot}
+                    title="Скачать рендер PNG"
+                    className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2.5 py-1 text-xs font-medium text-black/60 hover:bg-black/10"
+                  >
+                    <Camera className="h-3 w-3" /> Рендер
+                  </button>
+                )}
                 {opened && (
                   <button
                     type="button"
@@ -706,7 +727,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
             {view === '2d' ? (
               <PlanSvg p={cur.p} bld={cur.bld} height={380} />
             ) : (
-              <Site3D p={cur.p} bld={cur.bld} land={curLand} height={420} />
+              <Site3D p={cur.p} bld={cur.bld} land={curLand} height={420} shotRef={shotRef} />
             )}
             <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-black/50">
               <span className="flex items-center gap-1.5">
