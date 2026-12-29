@@ -222,12 +222,8 @@ function UserProjects({ companyId }: { companyId: string | null }) {
 
   /* среда открытого объекта — инструменты по роли компании в объекте */
   if (open) {
-    /* вкладки среды объекта: инструменты роли + общие разделы для всех участников */
-    const tabs = AREAS.filter(
-      (a) =>
-        (open.my_areas ?? []).includes(a.id) ||
-        ['documentation', 'vor', 'vom', 'journals', 'stock'].includes(a.id),
-    )
+    /* вкладки среды объекта — набор участника (по роли или заданный техподдержкой) */
+    const tabs = AREAS.filter((a) => (open.my_areas ?? []).includes(a.id))
     /* во вкладке объекта «Исполнительные схемы» — список схем с просмотром,
        а не редактор; название вкладки отличается от раздела среды */
     const tabTitle = (id: string) => (id === 'schemes' ? 'Исполнительная документация' : '')

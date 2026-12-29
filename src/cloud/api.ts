@@ -36,6 +36,8 @@ export interface ProjectMember {
   company_name: string
   role: string
   role_title?: string
+  /* явный набор вкладок объекта; null — по роли */
+  areas?: string[] | null
 }
 
 export interface ProjectIntegration {
@@ -68,6 +70,8 @@ export async function cloudProjects(companyId = '') {
     projects: CloudProject[]
     stages: Record<string, string>
     project_roles?: Record<string, string>
+    role_areas?: Record<string, string[]>
+    common_areas?: string[]
   }>('cloud_projects' + (companyId ? `&company_id=${encodeURIComponent(companyId)}` : ''))
 }
 
@@ -88,10 +92,17 @@ export async function cloudProjectDelete(id: string) {
   await request('cloud_project_delete', { method: 'POST', body: JSON.stringify({ id }) })
 }
 
-export async function cloudProjectMember(project: string, companyId: string, role: string) {
+export async function cloudProjectMember(
+  project: string,
+  companyId: string,
+  role: string,
+  areas?: string[] | null,
+) {
+  const body: Record<string, unknown> = { project, company_id: companyId, role }
+  if (areas !== undefined) body.areas = areas
   return request<{ ok: boolean; project: CloudProject }>('cloud_project_member', {
     method: 'POST',
-    body: JSON.stringify({ project, company_id: companyId, role }),
+    body: JSON.stringify(body),
   })
 }
 

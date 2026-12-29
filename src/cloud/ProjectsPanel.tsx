@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Building2, ChevronDown, ChevronUp, PlugZap, Plus, Trash2, Users, X } from 'lucide-react'
+import {
+  Building2,
+  ChevronDown,
+  ChevronUp,
+  PlugZap,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
 import {
   cloudProjectDelete,
   cloudProjectIntegrations,
@@ -22,6 +32,17 @@ const STAGE_CLS: Record<string, string> = {
   operation: 'bg-green-100 text-green-700',
 }
 
+/* вкладки среды объекта, которые можно выдать участнику */
+const OBJ_AREAS = [
+  { id: 'documentation', title: 'П и РД' },
+  { id: 'journals', title: 'Журналы' },
+  { id: 'schemes', title: 'Исполнительная документация' },
+  { id: 'vor', title: 'ВОР' },
+  { id: 'vom', title: 'Ведомость материалов' },
+  { id: 'stock', title: 'Склад' },
+  { id: 'analytics', title: 'Аналитика' },
+]
+
 const emptyIntegration = (): ProjectIntegration => ({
   platform: '',
   url: '',
@@ -34,6 +55,8 @@ export function ProjectsPanel() {
   const [projects, setProjects] = useState<CloudProject[]>([])
   const [stages, setStages] = useState<Record<string, string>>({})
   const [roles, setRoles] = useState<Record<string, string>>({})
+  const [roleAreas, setRoleAreas] = useState<Record<string, string[]>>({})
+  const [commonAreas, setCommonAreas] = useState<string[]>([])
   const [companies, setCompanies] = useState<CloudCompany[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,6 +77,8 @@ export function ProjectsPanel() {
   const [dInts, setDInts] = useState<ProjectIntegration[]>([])
   const [addCid, setAddCid] = useState('')
   const [addRole, setAddRole] = useState('')
+  /* ключ `${p.id}:${cid}` участника с открытым редактором вкладок */
+  const [areasFor, setAreasFor] = useState('')
 
   const load = () => {
     cloudProjects()
@@ -61,6 +86,8 @@ export function ProjectsPanel() {
         setProjects(r.projects)
         setStages(r.stages)
         setRoles(r.project_roles ?? {})
+        setRoleAreas(r.role_areas ?? {})
+        setCommonAreas(r.common_areas ?? [])
       })
       .catch((e) => setErr(e instanceof Error ? e.message : 'Ошибка загрузки'))
   }
@@ -379,45 +406,108 @@ export function ProjectsPanel() {
                       </div>
                     )}
                     <div className="space-y-1.5">
-                      {p.companies.map((m) => (
-                        <div
-                          key={m.company_id}
-                          className="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2"
-                        >
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                            {m.company_name}
-                          </span>
-                          <select
-                            className="rounded-lg border border-black/10 bg-white px-2 py-1.5 text-xs outline-none focus:border-[#0071E3]"
-                            value={m.role}
-                            onChange={(e) =>
-                              void run(
-                                () => cloudProjectMember(p.id, m.company_id, e.target.value),
-                                'Не удалось назначить роль',
-                              )
-                            }
-                          >
-                            {Object.entries(roles).map(([k, v]) => (
-                              <option key={k} value={k}>
-                                {v}
-                              </option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            title="Убрать компанию"
-                            onClick={() =>
-                              void run(
-                                () => cloudProjectMember(p.id, m.company_id, ''),
-                                'Не удалось убрать компанию',
-                              )
-                            }
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors hover:bg-black/5 hover:text-red-500"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                      {p.companies.map((m) => {
+                        const aKey = `${p.id}:${m.company_id}`
+                        const areasOpen = areasFor === aKey
+                        /* текущие вкладки участника: явные либо набор по роли */
+                        const cur =
+                          m.areas ??
+                          Array.from(new Set([...(roleAreas[m.role] ?? []), ...commonAreas]))
+                        return (
+                          <div key={m.company_id}>
+                            <div className="flex items-center gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2">
+                              <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                {m.company_name}
+                              </span>
+                              <select
+                                className="rounded-lg border border-black/10 bg-white px-2 py-1.5 text-xs outline-none focus:border-[#0071E3]"
+                                value={m.role}
+                                onChange={(e) =>
+                                  void run(
+                                    () => cloudProjectMember(p.id, m.company_id, e.target.value),
+                                    'Не удалось назначить роль',
+                                  )
+                                }
+                              >
+                                {Object.entries(roles).map(([k, v]) => (
+                                  <option key={k} value={k}>
+                                    {v}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                title="Доступ к вкладкам объекта"
+                                onClick={() => setAreasFor(areasOpen ? '' : aKey)}
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-black/5 ${
+                                  areasOpen || m.areas
+                                    ? 'text-[#0071E3]'
+                                    : 'text-[#86868B]'
+                                }`}
+                              >
+                                <SlidersHorizontal className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                title="Убрать компанию"
+                                onClick={() =>
+                                  void run(
+                                    () => cloudProjectMember(p.id, m.company_id, ''),
+                                    'Не удалось убрать компанию',
+                                  )
+                                }
+                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors hover:bg-black/5 hover:text-red-500"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                            {areasOpen && (
+                              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-dashed border-black/15 px-3 py-2">
+                                {OBJ_AREAS.map((a) => (
+                                  <label
+                                    key={a.id}
+                                    className="flex cursor-pointer items-center gap-1.5 text-xs"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      className="h-3.5 w-3.5 accent-[#0071E3]"
+                                      disabled={busy}
+                                      checked={cur.includes(a.id)}
+                                      onChange={(e) => {
+                                        const next = e.target.checked
+                                          ? [...cur, a.id]
+                                          : cur.filter((x) => x !== a.id)
+                                        void run(
+                                          () =>
+                                            cloudProjectMember(p.id, m.company_id, m.role, next),
+                                          'Не удалось сохранить доступы',
+                                        )
+                                      }}
+                                    />
+                                    {a.title}
+                                  </label>
+                                ))}
+                                {m.areas && (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      void run(
+                                        () =>
+                                          cloudProjectMember(p.id, m.company_id, m.role, null),
+                                        'Не удалось сбросить доступы',
+                                      )
+                                    }
+                                    className="text-xs font-medium text-[#0071E3] hover:underline disabled:opacity-40"
+                                  >
+                                    По роли
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
                       <div className="flex items-center gap-2 pt-1">
                         <select
                           className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white px-2.5 py-2 text-xs outline-none focus:border-[#0071E3]"

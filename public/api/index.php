@@ -91,6 +91,10 @@ const PROJECT_ROLE_AREAS = [
     'grbs'                  => ['analytics'],
     'other'                 => ['schemes'],
 ];
+/* Вкладки среды объекта, которые техподдержка может выдать участнику */
+const OBJ_TAB_AREAS = ['schemes', 'analytics', 'documentation', 'vor', 'vom', 'journals', 'stock'];
+/* Вкладки, которые участник получает по умолчанию в дополнение к инструментам роли */
+const OBJ_COMMON_AREAS = ['documentation', 'vor', 'vom', 'journals', 'stock'];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -496,6 +500,7 @@ function public_project(array $p, array $companiesFile): array {
             'company_name' => $names[$cid] ?? $cid,
             'role' => $role,
             'role_title' => PROJECT_ROLES[$role] ?? $role,
+            'areas' => $m['areas'] ?? null,
         ];
     }
     $ints = [];
@@ -648,10 +653,32 @@ function require_project_access(array $cu, string $companyId, string $pid, array
     respond(403, ['error' => 'Компания не является участником объекта']);
 }
 
-/* Доступ к хранилищу: разделы среды — по правам; документация объекта — по участию компании в объекте */
+/* Эффективный набор вкладок участника объекта: явный список либо набор по роли + общие */
+function member_obj_areas(array $m): array {
+    $areas = $m['areas'] ?? null;
+    if (is_array($areas)) return array_values(array_intersect($areas, OBJ_TAB_AREAS));
+    $role = (string)($m['role'] ?? 'other');
+    return array_merge(PROJECT_ROLE_AREAS[$role] ?? [], OBJ_COMMON_AREAS);
+}
+
+/* Участие в объекте + вкладка $area разрешена компании-участнику */
+function require_project_area(array $cu, string $companyId, string $pid, string $area, array $companiesFile): void {
+    require_project_access($cu, $companyId, $pid, $companiesFile);
+    if (cloud_is_support_user($cu, $companiesFile)) return;
+    global $CLOUD_PROJECTS_FILE;
+    $p = project_by_id(read_json($CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []]), $pid);
+    foreach ($p['companies'] ?? [] as $m) {
+        if (($m['company_id'] ?? '') === $companyId && in_array($area, member_obj_areas($m), true)) {
+            return;
+        }
+    }
+    respond(403, ['error' => 'Раздел недоступен компании в этом объекте']);
+}
+
+/* Доступ к хранилищу: разделы среды — по правам; документация объекта — по вкладке участника */
 function require_fs_access(array $cu, array $companiesFile, string $cid, string $section, string $pid): void {
     if ($section === 'documentation') {
-        require_project_access($cu, $cid, $pid, $companiesFile);
+        require_project_area($cu, $cid, $pid, 'documentation', $companiesFile);
         return;
     }
     require_area_access($cu, $cid, $section, $companiesFile);
@@ -677,6 +704,13 @@ function fs_public(array $it): array {
 }
 
 const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock', 'acts'];
+const OBJ_KIND_AREA = [
+    'vor' => 'vor',
+    'vom' => 'vom',
+    'journal' => 'journals',
+    'stock' => 'stock',
+    'acts' => 'schemes',
+];
 const STOCK_STATES = ['delivered', 'planned', 'spec_head'];
 
 function obj_public(array $r): array {
@@ -1311,6 +1345,8 @@ switch ($action) {
                 ),
                 'stages' => PROJECT_STAGES,
                 'project_roles' => PROJECT_ROLES,
+                'role_areas' => PROJECT_ROLE_AREAS,
+                'common_areas' => OBJ_COMMON_AREAS,
             ]);
         }
         /* объекты, где указанная компания — участник; роль ограничивает инструменты среды */
@@ -1329,15 +1365,27 @@ switch ($action) {
         $out = [];
         foreach ($store['list'] as $p) {
             $role = null;
+            $mAreas = null;
             foreach ($p['companies'] ?? [] as $m) {
-                if (($m['company_id'] ?? '') === $cid) { $role = (string)($m['role'] ?? 'other'); break; }
+                if (($m['company_id'] ?? '') === $cid) {
+                    $role = (string)($m['role'] ?? 'other');
+                    $mAreas = $m['areas'] ?? null;
+                    break;
+                }
             }
             if ($role === null) continue;
             $pub = public_project($p, $companiesFile);
             $pub['my_role'] = $role;
             $pub['my_role_title'] = PROJECT_ROLES[$role] ?? $role;
-            /* инструменты объекта = роль ∩ права пользователя ∩ возможности компании */
-            $pub['my_areas'] = array_values(array_intersect(PROJECT_ROLE_AREAS[$role] ?? [], $eff));
+            /* вкладки объекта: явный набор участника либо набор по роли + общие вкладки;
+               schemes/analytics дополнительно ограничены правами пользователя и компании */
+            $allowed = is_array($mAreas)
+                ? array_values(array_intersect($mAreas, OBJ_TAB_AREAS))
+                : array_merge(PROJECT_ROLE_AREAS[$role] ?? [], OBJ_COMMON_AREAS);
+            $pub['my_areas'] = array_values(array_unique(array_merge(
+                array_intersect($allowed, $eff),
+                array_intersect($allowed, OBJ_COMMON_AREAS)
+            )));
             $out[] = $pub;
         }
         respond(200, ['projects' => $out, 'stages' => PROJECT_STAGES]);
@@ -1431,6 +1479,12 @@ switch ($action) {
         if ($role !== '' && !isset(PROJECT_ROLES[$role])) {
             respond(400, ['error' => 'Неизвестная роль участника']);
         }
+        /* явный набор вкладок участника: массив — сохранить, null — вернуть набор по роли */
+        $areasSet = array_key_exists('areas', $in);
+        $areas = null;
+        if ($areasSet && is_array($in['areas'])) {
+            $areas = array_values(array_intersect($in['areas'], OBJ_TAB_AREAS));
+        }
         $companyOk = false;
         foreach ($companiesFile['companies'] as $c) {
             if ($c['id'] === $cid) { $companyOk = true; break; }
@@ -1438,7 +1492,16 @@ switch ($action) {
         if (!$companyOk) respond(404, ['error' => 'Компания не найдена']);
         $project = update_json(
             $CLOUD_PROJECTS_FILE, ['next' => 1, 'list' => []],
-            function (&$s) use ($pid, $cid, $role) {
+            function (&$s) use ($pid, $cid, $role, $areasSet, $areas) {
+                $mk = function (array $old) use ($cid, $role, $areasSet, $areas) {
+                    $nm = ['company_id' => $cid, 'role' => $role];
+                    if ($areasSet) {
+                        if ($areas !== null) $nm['areas'] = $areas;
+                    } elseif (isset($old['areas'])) {
+                        $nm['areas'] = $old['areas'];
+                    }
+                    return $nm;
+                };
                 foreach ($s['list'] as &$p) {
                     if (($p['id'] ?? '') !== $pid) continue;
                     $members = [];
@@ -1447,14 +1510,14 @@ switch ($action) {
                         if (($m['company_id'] ?? '') === $cid) {
                             $found = true;
                             if ($role !== '') {
-                                $members[] = ['company_id' => $cid, 'role' => $role];
+                                $members[] = $mk($m);
                             }
                         } else {
                             $members[] = $m;
                         }
                     }
                     if (!$found && $role !== '') {
-                        $members[] = ['company_id' => $cid, 'role' => $role];
+                        $members[] = $mk([]);
                     }
                     $p['companies'] = $members;
                     $p['updated'] = time();
@@ -2292,7 +2355,7 @@ switch ($action) {
         $kind = (string)($_GET['kind'] ?? '');
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($kind, OBJ_KINDS, true)) respond(400, ['error' => 'Неизвестный раздел']);
-        require_project_access($cu, $cid, $pid, $companiesFile);
+        require_project_area($cu, $cid, $pid, OBJ_KIND_AREA[$kind], $companiesFile);
         $store = read_json($CLOUD_OBJ_FILE, ['list' => []]);
         $out = [];
         foreach ($store['list'] as $r) {
@@ -2317,7 +2380,7 @@ switch ($action) {
         $id = (string)($in['id'] ?? '');
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($kind, OBJ_KINDS, true)) respond(400, ['error' => 'Неизвестный раздел']);
-        require_project_access($cu, $cid, $pid, $companiesFile);
+        require_project_area($cu, $cid, $pid, OBJ_KIND_AREA[$kind], $companiesFile);
         $fields = [
             'name' => mb_substr(trim((string)($in['name'] ?? '')), 0, 300),
             'unit' => mb_substr(trim((string)($in['unit'] ?? '')), 0, 20),
@@ -2404,7 +2467,10 @@ switch ($action) {
         $store = read_json($CLOUD_OBJ_FILE, ['list' => []]);
         $cur = obj_find($store, $id);
         if (!$cur) respond(404, ['error' => 'Запись не найдена']);
-        require_project_access($cu, $cur['company_id'], (string)$cur['project_id'], $companiesFile);
+        require_project_area(
+            $cu, $cur['company_id'], (string)$cur['project_id'],
+            OBJ_KIND_AREA[$cur['kind'] ?? ''] ?? 'vor', $companiesFile
+        );
         $removed = update_json($CLOUD_OBJ_FILE, ['list' => []], function (&$s) use ($id) {
             $files = [];
             $s['list'] = array_values(array_filter($s['list'], function ($r) use ($id, &$files) {
@@ -2431,7 +2497,10 @@ switch ($action) {
         $store = read_json($CLOUD_OBJ_FILE, ['list' => []]);
         $r = obj_find($store, $id);
         if (!$r) respond(404, ['error' => 'Запись не найдена']);
-        require_company_access($cu, $r['company_id'], $companiesFile);
+        require_project_area(
+            $cu, $r['company_id'], (string)$r['project_id'],
+            OBJ_KIND_AREA[$r['kind'] ?? ''] ?? 'vor', $companiesFile
+        );
         $meta = null;
         foreach ($r['files'] ?? [] as $f) {
             if (($f['id'] ?? '') === $fid) { $meta = $f; break; }
