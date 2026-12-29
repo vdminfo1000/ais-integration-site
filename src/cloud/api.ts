@@ -548,6 +548,7 @@ export type ObjKind =
   | 'dev_model'
   | 'dev_norm'
   | 'dev_coll'
+  | 'genplan'
 
 export interface ObjRecord {
   id: string

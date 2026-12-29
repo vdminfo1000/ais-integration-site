@@ -749,7 +749,7 @@ const OBJ_KINDS = [
     'vor', 'vom', 'journal', 'stock', 'acts', 'ird',
     'sc', 'an', 'otb', 'dc', 'perm',
     'mach', 'skud_emp', 'skud_veh', 'skud_cam', 'skud_waste',
-    'dev_model', 'dev_norm', 'dev_coll',
+    'dev_model', 'dev_norm', 'dev_coll', 'genplan',
 ];
 const OBJ_KIND_AREA = [
     'vor' => 'schemes',
@@ -771,6 +771,7 @@ const OBJ_KIND_AREA = [
     'dev_model' => 'documentation',
     'dev_norm' => 'documentation',
     'dev_coll' => 'documentation',
+    'genplan' => 'documentation',
 ];
 /* статусы записей объектных разделов: склад, спецжурналы, ИРД, контроль */
 const OBJ_STATES = [
@@ -2584,7 +2585,7 @@ switch ($action) {
             'qty' => mb_substr(trim((string)($in['qty'] ?? '')), 0, 40),
             'note' => mb_substr(trim((string)($in['note'] ?? '')), 0, 500),
             'journal' => mb_substr(trim((string)($in['journal'] ?? '')), 0, 120),
-            'text' => mb_substr(trim((string)($in['text'] ?? '')), 0, 2000),
+            'text' => mb_substr(trim((string)($in['text'] ?? '')), 0, 20000),
             'supplier' => mb_substr(trim((string)($in['supplier'] ?? '')), 0, 200),
             'doc_section' => mb_substr(trim((string)($in['doc_section'] ?? '')), 0, 200),
         ];

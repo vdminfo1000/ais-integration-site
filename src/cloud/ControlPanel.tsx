@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   cloudObjDelete,
@@ -10,6 +10,7 @@ import {
   type ObjRecord,
 } from './api'
 import { ClashCheck } from './ClashCheck'
+import { GenPlan } from './GenPlan'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -52,6 +53,8 @@ type SubDef = {
   nameLabel: string
   /* показать кнопку проверки коллизий IFC */
   clash?: boolean
+  /* кастомный рендер вместо реестра */
+  render?: (p: { companyId: string; projectId: string }) => ReactNode
   fields: FieldDef[]
   cols: { label: string; key: string; type?: 'date' | 'state' | 'files' | 'qty' }[]
 }
@@ -426,6 +429,17 @@ const DEV_COLL_STATES = { issued: 'Выявлена', in_progress: 'В рабо�
 /* «Разработка» — среда разработки проектной документации с BIM-модулями */
 const DEV_SUBS: SubDef[] = [
   {
+    id: 'gp',
+    kind: 'genplan',
+    title: 'Генплан',
+    addTitle: '',
+    empty: '',
+    nameLabel: '',
+    render: (p) => <GenPlan companyId={p.companyId} projectId={p.projectId} />,
+    fields: [],
+    cols: [],
+  },
+  {
     id: 'model',
     kind: 'dev_model',
     title: 'Модели и разделы',
@@ -552,7 +566,11 @@ function SubTabs({
           </button>
         ))}
       </div>
-      <RegistryTable key={cur.id} cfg={cur} companyId={companyId} projectId={projectId} />
+      {cur.render ? (
+        <div key={cur.id}>{cur.render({ companyId, projectId })}</div>
+      ) : (
+        <RegistryTable key={cur.id} cfg={cur} companyId={companyId} projectId={projectId} />
+      )}
     </div>
   )
 }
