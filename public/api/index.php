@@ -92,9 +92,9 @@ const PROJECT_ROLE_AREAS = [
     'other'                 => ['schemes'],
 ];
 /* Вкладки среды объекта, которые техподдержка может выдать участнику */
-const OBJ_TAB_AREAS = ['schemes', 'analytics', 'ird', 'documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
+const OBJ_TAB_AREAS = ['schemes', 'analytics', 'documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
 /* Вкладки, которые участник получает по умолчанию в дополнение к инструментам роли */
-const OBJ_COMMON_AREAS = ['ird', 'documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
+const OBJ_COMMON_AREAS = ['documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -757,7 +757,7 @@ const OBJ_KIND_AREA = [
     'journal' => 'journals',
     'stock' => 'stock',
     'acts' => 'schemes',
-    'ird' => 'ird',
+    'ird' => 'documentation',
     'sc' => 'control',
     'an' => 'control',
     'otb' => 'control',

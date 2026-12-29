@@ -19,7 +19,6 @@ import {
   Minus,
   Moon,
   NotebookPen,
-  ScrollText,
   ShieldCheck,
   Sun,
   Truck,
@@ -59,7 +58,6 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
-  { id: 'ird', title: 'ИРД', icon: ScrollText },
   { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'control', title: 'Контроль', icon: ShieldCheck },
@@ -303,9 +301,6 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'analytics' ? (
               /* аналитика только по этому объекту */
               <AnalyticsView projects={[open]} stages={stages} single />
-            ) : cur === 'ird' ? (
-              /* исходно-разрешительная документация объекта */
-              <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind="ird" />
             ) : cur === 'documentation' ? (
               /* проектная и рабочая документация этого объекта по стадиям */
               <ProjectDocs companyId={companyId ?? ''} projectId={open.id} />
@@ -1377,12 +1372,13 @@ function CompanyAnalytics({ companyId }: { companyId: string | null }) {
 
 /* вкладка «П и РД»: документация объекта по стадиям — проектная и рабочая */
 function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: string }) {
-  const [stage, setStage] = useState<'dev' | 'p' | 'exp' | 'rd'>('dev')
+  const [stage, setStage] = useState<'ird' | 'dev' | 'p' | 'exp' | 'rd'>('ird')
   return (
     <div>
-      <div className="mb-4 flex gap-1.5">
+      <div className="mb-4 flex flex-wrap gap-1.5">
         {(
           [
+            ['ird', 'ИРД'],
             ['dev', 'Разработка'],
             ['p', 'Стадия П'],
             ['exp', 'Экспертиза'],
@@ -1401,7 +1397,10 @@ function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: s
           </button>
         ))}
       </div>
-      {stage === 'dev' ? (
+      {stage === 'ird' ? (
+        /* исходно-разрешительная документация объекта */
+        <ObjPanel companyId={companyId} projectId={projectId} kind="ird" />
+      ) : stage === 'dev' ? (
         /* среда разработки ПД: модели, нормоконтроль, коллизии */
         <DevPanel companyId={companyId} projectId={projectId} />
       ) : (

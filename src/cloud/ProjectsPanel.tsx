@@ -34,7 +34,6 @@ const STAGE_CLS: Record<string, string> = {
 
 /* вкладки среды объекта, которые можно выдать участнику */
 const OBJ_AREAS = [
-  { id: 'ird', title: 'ИРД' },
   { id: 'documentation', title: 'П и РД' },
   { id: 'journals', title: 'Журналы' },
   { id: 'schemes', title: 'Исполнительная документация' },
