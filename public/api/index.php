@@ -2160,7 +2160,7 @@ switch ($action) {
         $parent = (string)($in['parent'] ?? '');
         $pid = (string)($in['project_id'] ?? '');
         $name = trim((string)($in['name'] ?? ''));
-        $stage = in_array(($in['stage'] ?? ''), ['p', 'rd'], true) ? (string)$in['stage'] : 'p';
+        $stage = in_array(($in['stage'] ?? ''), ['p', 'exp', 'rd'], true) ? (string)$in['stage'] : 'p';
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
         if ($name === '' || mb_strlen($name) > 120) respond(400, ['error' => 'Некорректное имя папки']);
@@ -2225,7 +2225,7 @@ switch ($action) {
         if ($docDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $docDate)) $docDate = '';
         $vpr = !empty($_POST['vpr']) && $_POST['vpr'] !== '0' && $_POST['vpr'] !== 'false';
         $izm = trim(mb_substr((string)($_POST['izm'] ?? ''), 0, 20));
-        $stage = in_array(($_POST['stage'] ?? ''), ['p', 'rd'], true) ? (string)$_POST['stage'] : 'p';
+        $stage = in_array(($_POST['stage'] ?? ''), ['p', 'exp', 'rd'], true) ? (string)$_POST['stage'] : 'p';
         $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
         if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
             respond(500, ['error' => 'Не удалось сохранить файл']);

@@ -1345,13 +1345,14 @@ function CompanyAnalytics({ companyId }: { companyId: string | null }) {
 
 /* вкладка «П и РД»: документация объекта по стадиям — проектная и рабочая */
 function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: string }) {
-  const [stage, setStage] = useState<'p' | 'rd'>('p')
+  const [stage, setStage] = useState<'p' | 'exp' | 'rd'>('p')
   return (
     <div>
       <div className="mb-4 flex gap-1.5">
         {(
           [
             ['p', 'Стадия П'],
+            ['exp', 'Экспертиза'],
             ['rd', 'Стадия РД'],
           ] as const
         ).map(([id, t]) => (
