@@ -2048,11 +2048,16 @@ switch ($action) {
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
         require_fs_access($cu, $companiesFile, $cid, $section, $pid);
+        $stage = (string)($_GET['stage'] ?? '');
         $fs = read_json($CLOUD_FS_FILE, ['items' => []]);
         $out = [];
         foreach ($fs['items'] as $it) {
             if (($it['company_id'] ?? '') === $cid && ($it['section'] ?? '') === $section
                 && (string)($it['project_id'] ?? '') === $pid) {
+                if ($section === 'documentation' && $stage !== '') {
+                    $st = (string)($it['stage'] ?? '') === '' ? 'p' : (string)$it['stage'];
+                    if ($st !== $stage) continue;
+                }
                 $out[] = fs_public($it);
             }
         }
@@ -2070,18 +2075,20 @@ switch ($action) {
         $parent = (string)($in['parent'] ?? '');
         $pid = (string)($in['project_id'] ?? '');
         $name = trim((string)($in['name'] ?? ''));
+        $stage = in_array(($in['stage'] ?? ''), ['p', 'rd'], true) ? (string)$in['stage'] : 'p';
         if ($cid === '') respond(400, ['error' => 'Не указана компания']);
         if (!in_array($section, FS_SECTIONS, true)) respond(400, ['error' => 'Неизвестный раздел']);
         if ($name === '' || mb_strlen($name) > 120) respond(400, ['error' => 'Некорректное имя папки']);
         if (str_contains($name, '/') || str_contains($name, '\\')) respond(400, ['error' => 'Недопустимые символы в имени']);
         require_fs_access($cu, $companiesFile, $cid, $section, $pid);
-        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $cu) {
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $stage, $cu) {
             if ($parent !== '') {
                 $p = fs_find($s, $parent);
                 if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section
                     || (string)($p['project_id'] ?? '') !== $pid) {
                     return ['__err' => 'Папка не найдена'];
                 }
+                $stage = (string)($p['stage'] ?? $stage);
             }
             $it = [
                 'id' => bin2hex(random_bytes(8)),
@@ -2094,6 +2101,7 @@ switch ($action) {
                 'by' => $cu['name'] ?? $cu['login'],
                 'ts' => time(),
             ];
+            if ($section === 'documentation') $it['stage'] = $stage;
             $s['items'][] = $it;
             return $it;
         });
@@ -2132,19 +2140,21 @@ switch ($action) {
         if ($docDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $docDate)) $docDate = '';
         $vpr = !empty($_POST['vpr']) && $_POST['vpr'] !== '0' && $_POST['vpr'] !== 'false';
         $izm = trim(mb_substr((string)($_POST['izm'] ?? ''), 0, 20));
+        $stage = in_array(($_POST['stage'] ?? ''), ['p', 'rd'], true) ? (string)$_POST['stage'] : 'p';
         $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
         if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
             respond(500, ['error' => 'Не удалось сохранить файл']);
         }
         $mime = (string)($f['type'] ?? '');
         if (!preg_match('#^(audio|video|image)/[a-z0-9.+-]+$|^application/pdf$#i', $mime)) $mime = '';
-        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $docType, $status, $docDate, $vpr, $izm, $stored, $origName, $f, $mime, $cu) {
+        $item = update_json($CLOUD_FS_FILE, ['items' => []], function (&$s) use ($cid, $section, $parent, $pid, $name, $docType, $status, $docDate, $vpr, $izm, $stage, $stored, $origName, $f, $mime, $cu) {
             if ($parent !== '') {
                 $p = fs_find($s, $parent);
                 if (!$p || $p['kind'] !== 'folder' || $p['company_id'] !== $cid || $p['section'] !== $section
                     || (string)($p['project_id'] ?? '') !== $pid) {
                     return ['__err' => 'Папка не найдена'];
                 }
+                $stage = (string)($p['stage'] ?? $stage);
             }
             $it = [
                 'id' => bin2hex(random_bytes(8)),
@@ -2166,6 +2176,7 @@ switch ($action) {
                 'by' => $cu['name'] ?? $cu['login'],
                 'ts' => time(),
             ];
+            if ($section === 'documentation') $it['stage'] = $stage;
             $s['items'][] = $it;
             return $it;
         });

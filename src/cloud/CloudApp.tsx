@@ -54,7 +54,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
-  { id: 'documentation', title: 'Документация', icon: BookOpen },
+  { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
   { id: 'vor', title: 'ВОР', icon: ClipboardList },
   { id: 'vom', title: 'ВОМ', icon: Package },
@@ -299,8 +299,8 @@ function UserProjects({ companyId }: { companyId: string | null }) {
               /* аналитика только по этому объекту */
               <AnalyticsView projects={[open]} stages={stages} single />
             ) : cur === 'documentation' ? (
-              /* документация этого объекта */
-              <FsPanel companyId={companyId ?? ''} section="documentation" projectId={open.id} />
+              /* проектная и рабочая документация этого объекта по стадиям */
+              <ProjectDocs companyId={companyId ?? ''} projectId={open.id} />
             ) : cur === 'journals' ? (
               /* журналы работ этого объекта: ОЖР + спецжурналы */
               <JournalPanel companyId={companyId ?? ''} projectId={open.id} />
@@ -1341,6 +1341,41 @@ function CompanyAnalytics({ companyId }: { companyId: string | null }) {
       ) : (
         <AnalyticsView projects={projects} stages={stages} />
       )}
+    </div>
+  )
+}
+
+/* вкладка «П и РД»: документация объекта по стадиям — проектная и рабочая */
+function ProjectDocs({ companyId, projectId }: { companyId: string; projectId: string }) {
+  const [stage, setStage] = useState<'p' | 'rd'>('p')
+  return (
+    <div>
+      <div className="mb-4 flex gap-1.5">
+        {(
+          [
+            ['p', 'Стадия П'],
+            ['rd', 'Стадия РД'],
+          ] as const
+        ).map(([id, t]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setStage(id)}
+            className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+              stage === id ? 'bg-[#0071E3] text-white' : 'bg-white text-[#1D1D1F] hover:bg-black/5'
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <FsPanel
+        key={stage}
+        companyId={companyId}
+        section="documentation"
+        projectId={projectId}
+        stage={stage}
+      />
     </div>
   )
 }

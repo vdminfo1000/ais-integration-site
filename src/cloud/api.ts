@@ -375,10 +375,16 @@ export interface FsItem {
 
 export type FsSection = 'files' | 'documents' | 'documentation'
 
-export async function cloudFsList(companyId: string, section: FsSection, projectId = '') {
+export async function cloudFsList(
+  companyId: string,
+  section: FsSection,
+  projectId = '',
+  stage = '',
+) {
   return request<{ items: FsItem[]; doc_statuses: string[] }>(
     `cloud_fs&company_id=${encodeURIComponent(companyId)}&section=${section}` +
-      (projectId ? `&project_id=${encodeURIComponent(projectId)}` : ''),
+      (projectId ? `&project_id=${encodeURIComponent(projectId)}` : '') +
+      (stage ? `&stage=${encodeURIComponent(stage)}` : ''),
   )
 }
 
@@ -388,10 +394,18 @@ export async function cloudFsMkdir(
   parent: string,
   name: string,
   projectId = '',
+  stage = '',
 ) {
   return request<{ ok: boolean; item: FsItem }>('cloud_fs_mkdir', {
     method: 'POST',
-    body: JSON.stringify({ company_id: companyId, section, parent, name, project_id: projectId }),
+    body: JSON.stringify({
+      company_id: companyId,
+      section,
+      parent,
+      name,
+      project_id: projectId,
+      stage,
+    }),
   })
 }
 
@@ -402,12 +416,14 @@ export async function cloudFsUpload(
   file: File,
   meta: { name?: string; doc_type?: string; status?: string; doc_date?: string; vpr?: boolean; izm?: string } = {},
   projectId = '',
+  stage = '',
 ) {
   const fd = new FormData()
   fd.append('company_id', companyId)
   fd.append('section', section)
   fd.append('parent', parent)
   if (projectId) fd.append('project_id', projectId)
+  if (stage) fd.append('stage', stage)
   if (meta.name) fd.append('name', meta.name)
   if (meta.doc_type) fd.append('doc_type', meta.doc_type)
   if (meta.status) fd.append('status', meta.status)

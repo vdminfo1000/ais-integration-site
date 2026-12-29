@@ -63,10 +63,12 @@ export function FsPanel({
   companyId,
   section,
   projectId = '',
+  stage = '',
 }: {
   companyId: string
   section: FsSection
   projectId?: string
+  stage?: string
 }) {
   const [items, setItems] = useState<FsItem[] | null>(null)
   const [statuses, setStatuses] = useState<string[]>([])
@@ -88,7 +90,7 @@ export function FsPanel({
   const today = new Date().toISOString().slice(0, 10)
 
   const load = () => {
-    cloudFsList(companyId, section, projectId)
+    cloudFsList(companyId, section, projectId, stage)
       .then((r) => {
         setItems(r.items)
         setStatuses(r.doc_statuses)
@@ -105,7 +107,7 @@ export function FsPanel({
     setEditId(null)
     load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [companyId, section, projectId])
+  }, [companyId, section, projectId, stage])
 
   const byId = useMemo(() => {
     const m = new Map<string, FsItem>()
@@ -144,7 +146,7 @@ export function FsPanel({
     const name = mkName.trim()
     if (!name) return
     run(async () => {
-      await cloudFsMkdir(companyId, section, cwd, name, projectId)
+      await cloudFsMkdir(companyId, section, cwd, name, projectId, stage)
       setMkName('')
       setMkOpen(false)
     })
@@ -152,7 +154,7 @@ export function FsPanel({
 
   const uploadFile = (f: File) => {
     run(async () => {
-      await cloudFsUpload(companyId, section, cwd, f, {}, projectId)
+      await cloudFsUpload(companyId, section, cwd, f, {}, projectId, stage)
     })
   }
 
@@ -166,7 +168,7 @@ export function FsPanel({
         doc_date: doc.doc_date,
         vpr: doc.vpr,
         izm: doc.izm,
-      }, projectId)
+      }, projectId, stage)
       setDoc({ name: '', doc_type: '', status: '', doc_date: '', vpr: false, izm: '' })
       setDocFile(null)
       setUpOpen(false)
