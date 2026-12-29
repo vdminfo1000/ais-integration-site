@@ -437,15 +437,20 @@ function PlanSvg({
   const path = poly?.length
     ? `M ${poly.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join(' L ')} Z`
     : null
+  /* рамка отображения — по контуру участка, а не по полям W/H */
+  const bx = poly?.length ? Math.min(...poly.map((q) => q[0])) : 0
+  const by = poly?.length ? Math.min(...poly.map((q) => q[1])) : 0
+  const bw = poly?.length ? Math.max(...poly.map((q) => q[0])) - bx : p.w
+  const bh = poly?.length ? Math.max(...poly.map((q) => q[1])) - by : p.h
   return (
     <svg
-      viewBox={`0 0 ${p.w} ${p.h}`}
+      viewBox={`${bx} ${by} ${bw} ${bh}`}
       style={{ width: '100%', height }}
       className="rounded-lg bg-[#F5F7FA]"
       preserveAspectRatio="xMidYMid meet"
     >
       {satImg && (
-        <image href={satImg} x={0} y={0} width={p.w} height={p.h} preserveAspectRatio="none" />
+        <image href={satImg} x={bx} y={by} width={bw} height={bh} preserveAspectRatio="none" />
       )}
       {path ? (
         <path
@@ -1115,7 +1120,13 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                 sel === i ? 'border-[#0071E3] ring-2 ring-[#0071E3]/20' : 'border-black/10 hover:border-black/20'
               }`}
             >
-              <PlanSvg p={p} bld={v.bld} height={150} />
+              <PlanSvg
+                p={p}
+                bld={v.bld}
+                height={150}
+                poly={parcel?.poly}
+                satImg={satOn ? satImg : undefined}
+              />
               <div className="mt-2 flex items-center justify-between">
                 <div className="text-sm font-semibold">{v.label}</div>
                 {v.tep.viol.length > 0 && (

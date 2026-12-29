@@ -300,9 +300,37 @@ export function Site3D({
         scene.add(plane)
       }
 
-      /* контур кадастрового участка */
+      /* участок по форме кадастрового контура */
       if (poly && poly.length >= 3) {
-        const pts = poly.map(([x, y]) => new THREE.Vector3(x - cx, 0.35, y - cz))
+        const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)))
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false })
+        const bw = Math.max(...poly.map((q) => q[0])) - Math.min(...poly.map((q) => q[0]))
+        const bh = Math.max(...poly.map((q) => q[1])) - Math.min(...poly.map((q) => q[1]))
+        let capMat: THREE.Material
+        if (satImg) {
+          /* спутник на верхнюю грань — UV грани = координаты контура (px, -py) */
+          const tex = await new THREE.TextureLoader().loadAsync(satImg)
+          tex.colorSpace = THREE.SRGBColorSpace
+          tex.flipY = false
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+          tex.repeat.set(1 / (bw || 1), -1 / (bh || 1))
+          capMat = new THREE.MeshLambertMaterial({ map: tex })
+        } else {
+          const gt = new THREE.CanvasTexture(grassCanvas())
+          gt.wrapS = gt.wrapT = THREE.RepeatWrapping
+          gt.repeat.set(1 / 24, 1 / 24)
+          gt.colorSpace = THREE.SRGBColorSpace
+          capMat = new THREE.MeshStandardMaterial({ map: gt, roughness: 1 })
+        }
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7a5e, roughness: 1 })
+        const slab = new THREE.Mesh(geo, [capMat, wallMat])
+        slab.rotation.x = -Math.PI / 2
+        slab.position.set(-cx, -0.22, -cz)
+        slab.receiveShadow = true
+        scene.add(slab)
+
+        /* контур участка */
+        const pts = poly.map(([x, y]) => new THREE.Vector3(x - cx, 0.4, y - cz))
         pts.push(pts[0].clone())
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints(pts),
