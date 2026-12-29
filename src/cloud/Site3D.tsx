@@ -163,6 +163,21 @@ function facadeCanvas(wM: number, hM: number, o: FacadeOpts): HTMLCanvasElement 
   return c
 }
 
+/* мягкая контактная тень под объектом — имитация AO без постобработки */
+function shadowCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = 128
+  c.height = 128
+  const g = c.getContext('2d')!
+  const rg = g.createRadialGradient(64, 64, 8, 64, 64, 64)
+  rg.addColorStop(0, 'rgba(0,0,0,0.46)')
+  rg.addColorStop(0.62, 'rgba(0,0,0,0.22)')
+  rg.addColorStop(1, 'rgba(0,0,0,0)')
+  g.fillStyle = rg
+  g.fillRect(0, 0, 128, 128)
+  return c
+}
+
 function grassCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = 256
@@ -208,15 +223,16 @@ export function Site3D({
       const THREE = await import('three')
       const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
       const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js')
-      /* постобработка опциональна — падение импорта не ломает 3D */
+      /* постобработка опциональна — падение импорта не ломает 3D;
+         ?nofx в адресе отключает её принудительно (диагностика) */
+      const noFx = new URLSearchParams(window.location.search).has('nofx')
       let pp: typeof import('postprocessing') | null = null
-      let N8AOPass: typeof import('n8ao').N8AOPass | null = null
-      try {
-        pp = await import('postprocessing')
-        N8AOPass = (await import('n8ao')).N8AOPass
-      } catch (e) {
-        console.warn('Site3D: модули постобработки не загружены', e)
-      }
+      if (!noFx)
+        try {
+          pp = await import('postprocessing')
+        } catch (e) {
+          console.warn('Site3D: модули постобработки не загружены', e)
+        }
       if (disposed || !ref.current) return
       const el = ref.current
 
@@ -258,7 +274,11 @@ export function Site3D({
       controls.zoomSpeed = 1.2
       controls.minDistance = rad * 0.12
       controls.maxDistance = rad * 3.5
-      controls.maxPolarAngle = Math.PI / 2.05
+      /* не даём камере опуститься к горизонту — иначе здания «висят» в небе */
+      controls.maxPolarAngle = Math.PI / 2.6
+      controls.minPolarAngle = Math.PI / 18
+      /* панорамирование по плоскости земли — цель не уходит в небо */
+      controls.screenSpacePanning = false
       controls.update()
 
       /* экранный зум +/− */
@@ -575,6 +595,20 @@ export function Site3D({
         scene.add(c)
       }
 
+      /* контактные тени под зданиями — визуальное «приземление» объектов */
+      const shadowTex = new THREE.CanvasTexture(shadowCanvas())
+      const shadowM = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+      })
+      const contactShadow = (x: number, z: number, w: number, d: number, y = 0.1) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w + 7, d + 7), shadowM)
+        m.rotation.x = -Math.PI / 2
+        m.position.set(x, y, z)
+        scene.add(m)
+      }
+
       /* прилегающие территории школы/детсада — озеленённые зоны по форме контура */
       for (const b of bld) {
         for (const pl of b.terr ?? []) {
@@ -600,6 +634,7 @@ export function Site3D({
         if (b.t === 'podium') {
           const x = b.x - cx + b.w / 2
           const z = b.y - cz + b.h / 2
+          contactShadow(x, z, b.w, b.h)
           const podH = Math.max(3, b.f * 3)
           const pod = new THREE.Mesh(new THREE.BoxGeometry(b.w, podH, b.h), podiumM)
           pod.position.set(x, podH / 2, z)
@@ -628,6 +663,7 @@ export function Site3D({
           for (const k of b.kids ?? []) {
             const kx = k.x - cx + k.w / 2
             const kz = k.y - cz + k.h / 2
+            contactShadow(kx, kz, k.w, k.h, podH + 0.32)
             const kh = Math.max(3, k.f * 3)
             const kv = bhash(k.x, k.y, k.f)
             addBlock(k.w, kh, k.h, kx, kz, podH, {
@@ -661,6 +697,7 @@ export function Site3D({
         const hgt = Math.max(3, b.f * 3)
         const x = b.x - cx + b.w / 2
         const z = b.y - cz + b.h / 2
+        contactShadow(x, z, b.w, b.h)
         const v = bhash(b.x, b.y, b.f)
         const v2 = bhash(b.x, b.y, b.f, 1)
         const accent = ACCENTS[Math.floor(v2 * ACCENTS.length)]
@@ -864,21 +901,10 @@ export function Site3D({
       let composer: InstanceType<
         typeof import('postprocessing').EffectComposer
       > | null = null
-      if (pp && N8AOPass)
+      if (pp)
         try {
           composer = new pp.EffectComposer(renderer, { multisampling: 4 })
           composer.addPass(new pp.RenderPass(scene, cam))
-          const aoPass = new N8AOPass(
-            scene,
-            cam,
-            el.clientWidth || 800,
-            el.clientHeight || height,
-          )
-          aoPass.configuration.aoRadius = 2.2
-          aoPass.configuration.distanceFalloff = 1
-          aoPass.configuration.intensity = 3.2
-          aoPass.configuration.halfRes = true
-          composer.addPass(aoPass)
           composer.addPass(
             new pp.EffectPass(
               cam,
