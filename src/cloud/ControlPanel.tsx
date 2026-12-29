@@ -57,6 +57,48 @@ const SK_STATES = { issued: 'Выдано', in_progress: 'На устранен�
 const DC_STATES = { scanned: 'Отсканировано', processed: 'Обработано', documented: 'Документы сформированы' }
 const PERM_STATES = { valid: 'Действует', expiring: 'Истекает', expired: 'Истёк' }
 
+const MACH_TYPES = [
+  'Автокран',
+  'Башенный кран',
+  'Экскаватор',
+  'Бульдозер',
+  'Погрузчик',
+  'Самосвал',
+  'Буровая установка',
+  'Автобетононасос',
+  'Бетоносмеситель',
+  'Подъемник / люлька',
+  'Сварочный агрегат',
+  'Компрессор',
+  'Генератор',
+]
+
+const SKUD_ZONES = [
+  'Периметр площадки',
+  'Проходная',
+  'Зона А',
+  'Зона Б',
+  'Складская зона',
+  'Административная зона',
+  'Опасная зона',
+]
+
+const SKUD_ACCESS = [
+  'Биометрия',
+  'Карта доступа',
+  'Биометрия + карта',
+  'Разовый пропуск',
+]
+
+const WASTE_TYPES = [
+  'Грунт',
+  'Строительные отходы',
+  'Бетонный лом',
+  'Металлолом',
+  'Древесина',
+  'Мусор ТБО',
+]
+
 const OTB_CATEGORIES = [
   'СИЗ',
   'Работы на высоте',
@@ -209,6 +251,158 @@ const SUBS: SubDef[] = [
   },
 ]
 
+const MACH_STATES = { valid: 'Исправна / допущена', expiring: 'Требует ТО', expired: 'Не допущена' }
+
+/* Машины и механизмы — отдельная вкладка объекта */
+const MACH_DEF: SubDef = {
+  id: 'mach',
+  kind: 'mach',
+  title: 'Машины и механизмы',
+  addTitle: 'Добавить технику',
+  empty: 'Записей нет — добавьте машины и механизмы, используемые на строительстве',
+  nameLabel: 'Наименование / марка',
+  fields: [
+    { key: 'journal', label: 'Тип техники', list: MACH_TYPES },
+    { key: 'unit', label: 'Гос. / рег. номер' },
+    { key: 'supplier', label: 'Владелец / аренда', placeholder: 'организация' },
+    { key: 'doc_section', label: 'Ответственный за эксплуатацию' },
+    { key: 'date', label: 'Контрольная дата ТО', type: 'date' },
+    { key: 'state', label: 'Статус', type: 'select', options: MACH_STATES },
+    { key: 'files', label: 'Разрешительная документация', type: 'files', span: 2 },
+    { key: 'note', label: 'Примечание', span: 4 },
+  ],
+  cols: [
+    { label: 'Машина / механизм', key: 'name' },
+    { label: 'Тип', key: 'journal' },
+    { label: 'Гос. номер', key: 'unit' },
+    { label: 'Владелец', key: 'supplier' },
+    { label: 'Ответственный', key: 'doc_section' },
+    { label: 'Дата ТО', key: 'date', type: 'date' },
+    { label: 'Статус', key: 'state', type: 'state' },
+    { label: 'Документы', key: 'files', type: 'files' },
+  ],
+}
+
+const SKUD_STATES = { valid: 'Разрешён', expiring: 'Истекает', blocked: 'Заблокирован' }
+const CAM_STATES = { valid: 'Работает', in_progress: 'Неисправна', blocked: 'Отключена' }
+const WASTE_STATES = { planned: 'Запланировано', in_progress: 'Вывозится', closed: 'Завершено' }
+
+/* СКУД — среда контроля и управления доступом */
+const SKUD_SUBS: SubDef[] = [
+  {
+    id: 'emp',
+    kind: 'skud_emp',
+    title: 'Сотрудники',
+    addTitle: 'Добавить сотрудника',
+    empty: 'Записей нет — добавьте сотрудников с доступом на площадку',
+    nameLabel: 'ФИО сотрудника',
+    fields: [
+      { key: 'supplier', label: 'Организация' },
+      { key: 'journal', label: 'Должность / профессия' },
+      { key: 'doc_section', label: 'Зона доступа', list: SKUD_ZONES },
+      { key: 'text', label: 'Способ доступа', list: SKUD_ACCESS },
+      { key: 'unit', label: '№ пропуска / ID' },
+      { key: 'date', label: 'Доступ до', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: SKUD_STATES },
+      { key: 'files', label: 'Документы', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'ФИО', key: 'name' },
+      { label: 'Организация', key: 'supplier' },
+      { label: 'Должность', key: 'journal' },
+      { label: 'Зона доступа', key: 'doc_section' },
+      { label: 'Способ', key: 'text' },
+      { label: 'Пропуск', key: 'unit' },
+      { label: 'Доступ до', key: 'date', type: 'date' },
+      { label: 'Статус', key: 'state', type: 'state' },
+    ],
+  },
+  {
+    id: 'veh',
+    kind: 'skud_veh',
+    title: 'Транспорт',
+    addTitle: 'Добавить транспорт',
+    empty: 'Записей нет — добавьте транспорт с доступом на площадку',
+    nameLabel: 'ТС / гос. номер',
+    fields: [
+      { key: 'supplier', label: 'Организация' },
+      { key: 'journal', label: 'Водитель' },
+      { key: 'unit', label: 'Тип допуска', list: ['Постоянный', 'Разовый', 'Временный'] },
+      { key: 'doc_section', label: 'Назначение / зона', placeholder: 'поставка, вывоз грунта' },
+      { key: 'date', label: 'Действует до', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: SKUD_STATES },
+      { key: 'files', label: 'Документы', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'ТС / гос. номер', key: 'name' },
+      { label: 'Организация', key: 'supplier' },
+      { label: 'Водитель', key: 'journal' },
+      { label: 'Тип допуска', key: 'unit' },
+      { label: 'Назначение', key: 'doc_section' },
+      { label: 'Действует до', key: 'date', type: 'date' },
+      { label: 'Статус', key: 'state', type: 'state' },
+    ],
+  },
+  {
+    id: 'cam',
+    kind: 'skud_cam',
+    title: 'Видеонаблюдение',
+    addTitle: 'Добавить камеру',
+    empty: 'Записей нет — добавьте точки видеонаблюдения и их статус',
+    nameLabel: 'Камера / точка',
+    fields: [
+      { key: 'doc_section', label: 'Зона обзора', list: SKUD_ZONES },
+      { key: 'journal', label: 'Тип', list: ['Стационарная', 'Поворотная', 'Тепловизор', 'Купольная'] },
+      { key: 'supplier', label: 'Ответственный', placeholder: 'кто проверяет' },
+      { key: 'date', label: 'Дата проверки', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: CAM_STATES },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'Камера / точка', key: 'name' },
+      { label: 'Зона обзора', key: 'doc_section' },
+      { label: 'Тип', key: 'journal' },
+      { label: 'Ответственный', key: 'supplier' },
+      { label: 'Дата проверки', key: 'date', type: 'date' },
+      { label: 'Статус', key: 'state', type: 'state' },
+      { label: 'Примечание', key: 'note' },
+    ],
+  },
+  {
+    id: 'waste',
+    kind: 'skud_waste',
+    title: 'Вывоз отходов и грунта',
+    addTitle: 'Добавить вывоз',
+    empty: 'Записей нет — добавьте рейсы вывоза отходов и грунтов',
+    nameLabel: 'Материал / тип',
+    fields: [
+      { key: 'journal', label: 'Класс отходов / грунта', list: WASTE_TYPES },
+      { key: 'qty', label: 'Объём', placeholder: 'напр. 20' },
+      { key: 'unit', label: 'Ед. изм.', placeholder: 'м³, т' },
+      { key: 'supplier', label: 'Перевозчик' },
+      { key: 'doc_section', label: 'Машина / гос. номер', placeholder: 'ТС и водитель' },
+      { key: 'text', label: 'Полигон / место вывоза' },
+      { key: 'date', label: 'Дата', type: 'date' },
+      { key: 'state', label: 'Статус', type: 'select', options: WASTE_STATES },
+      { key: 'files', label: 'Накладные / документы', type: 'files', span: 2 },
+      { key: 'note', label: 'Примечание', span: 4 },
+    ],
+    cols: [
+      { label: 'Дата', key: 'date', type: 'date' },
+      { label: 'Материал', key: 'name' },
+      { label: 'Класс', key: 'journal' },
+      { label: 'Объём', key: 'qty', type: 'qty' },
+      { label: 'Перевозчик', key: 'supplier' },
+      { label: 'Машина', key: 'doc_section' },
+      { label: 'Полигон', key: 'text' },
+      { label: 'Статус', key: 'state', type: 'state' },
+      { label: 'Документы', key: 'files', type: 'files' },
+    ],
+  },
+]
+
 const EMPTY_FORM: ObjFields = {
   name: '',
   unit: '',
@@ -222,13 +416,21 @@ const EMPTY_FORM: ObjFields = {
   state: '',
 }
 
-export function ControlPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
-  const [sub, setSub] = useState('sc')
-  const cur = SUBS.find((s) => s.id === sub) ?? SUBS[0]
+function SubTabs({
+  subs,
+  companyId,
+  projectId,
+}: {
+  subs: SubDef[]
+  companyId: string
+  projectId: string
+}) {
+  const [sub, setSub] = useState(subs[0].id)
+  const cur = subs.find((s) => s.id === sub) ?? subs[0]
   return (
     <div>
       <div className="mb-4 flex flex-wrap gap-1.5">
-        {SUBS.map((s) => (
+        {subs.map((s) => (
           <button
             key={s.id}
             type="button"
@@ -241,12 +443,24 @@ export function ControlPanel({ companyId, projectId }: { companyId: string; proj
           </button>
         ))}
       </div>
-      <SubTable key={cur.id} cfg={cur} companyId={companyId} projectId={projectId} />
+      <RegistryTable key={cur.id} cfg={cur} companyId={companyId} projectId={projectId} />
     </div>
   )
 }
 
-function SubTable({
+export function ControlPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
+  return <SubTabs subs={SUBS} companyId={companyId} projectId={projectId} />
+}
+
+export function MachinesPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
+  return <RegistryTable cfg={MACH_DEF} companyId={companyId} projectId={projectId} />
+}
+
+export function SkudPanel({ companyId, projectId }: { companyId: string; projectId: string }) {
+  return <SubTabs subs={SKUD_SUBS} companyId={companyId} projectId={projectId} />
+}
+
+function RegistryTable({
   cfg,
   companyId,
   projectId,

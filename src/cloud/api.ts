@@ -488,6 +488,11 @@ export type ObjKind =
   | 'otb'
   | 'dc'
   | 'perm'
+  | 'mach'
+  | 'skud_emp'
+  | 'skud_veh'
+  | 'skud_cam'
+  | 'skud_waste'
 
 export interface ObjRecord {
   id: string

@@ -8,6 +8,7 @@ import {
   Cloud,
   DraftingCompass,
   FileText,
+  Fingerprint,
   FolderOpen,
   Headset,
   KeyRound,
@@ -21,6 +22,7 @@ import {
   ScrollText,
   ShieldCheck,
   Sun,
+  Truck,
   Warehouse,
   X,
 } from 'lucide-react'
@@ -44,7 +46,7 @@ import { SchemeList } from './SchemeList'
 import { FsPanel } from './FsPanel'
 import { ObjPanel } from './ObjPanel'
 import { JournalPanel } from './JournalPanel'
-import { ControlPanel } from './ControlPanel'
+import { ControlPanel, MachinesPanel, SkudPanel } from './ControlPanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -58,8 +60,10 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'ird', title: 'ИРД', icon: ScrollText },
   { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
-  { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
   { id: 'control', title: 'Контроль', icon: ShieldCheck },
+  { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
+  { id: 'mach', title: 'Машины и механизмы', icon: Truck },
+  { id: 'skud', title: 'СКУД', icon: Fingerprint },
   { id: 'stock', title: 'Склад', icon: Warehouse },
 ]
 
@@ -308,6 +312,12 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'control' ? (
               /* стройконтроль, авторский надзор, ОТиТБ, цифровой контроль, допуски */
               <ControlPanel companyId={companyId ?? ''} projectId={open.id} />
+            ) : cur === 'mach' ? (
+              /* машины и механизмы на строительстве */
+              <MachinesPanel companyId={companyId ?? ''} projectId={open.id} />
+            ) : cur === 'skud' ? (
+              /* контроль и управление доступом: сотрудники, транспорт, камеры, вывоз */
+              <SkudPanel companyId={companyId ?? ''} projectId={open.id} />
             ) : cur === 'stock' ? (
               /* склад этого объекта */
               <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind="stock" />

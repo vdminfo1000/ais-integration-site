@@ -92,9 +92,9 @@ const PROJECT_ROLE_AREAS = [
     'other'                 => ['schemes'],
 ];
 /* Вкладки среды объекта, которые техподдержка может выдать участнику */
-const OBJ_TAB_AREAS = ['schemes', 'analytics', 'ird', 'documentation', 'journals', 'control', 'stock'];
+const OBJ_TAB_AREAS = ['schemes', 'analytics', 'ird', 'documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
 /* Вкладки, которые участник получает по умолчанию в дополнение к инструментам роли */
-const OBJ_COMMON_AREAS = ['ird', 'documentation', 'journals', 'control', 'stock'];
+const OBJ_COMMON_AREAS = ['ird', 'documentation', 'journals', 'control', 'mach', 'skud', 'stock'];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -728,7 +728,11 @@ function fs_public(array $it): array {
     ];
 }
 
-const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock', 'acts', 'ird', 'sc', 'an', 'otb', 'dc', 'perm'];
+const OBJ_KINDS = [
+    'vor', 'vom', 'journal', 'stock', 'acts', 'ird',
+    'sc', 'an', 'otb', 'dc', 'perm',
+    'mach', 'skud_emp', 'skud_veh', 'skud_cam', 'skud_waste',
+];
 const OBJ_KIND_AREA = [
     'vor' => 'schemes',
     'vom' => 'schemes',
@@ -741,13 +745,18 @@ const OBJ_KIND_AREA = [
     'otb' => 'control',
     'dc' => 'control',
     'perm' => 'control',
+    'mach' => 'mach',
+    'skud_emp' => 'skud',
+    'skud_veh' => 'skud',
+    'skud_cam' => 'skud',
+    'skud_waste' => 'skud',
 ];
 /* статусы записей объектных разделов: склад, спецжурналы, ИРД, контроль */
 const OBJ_STATES = [
     'delivered', 'planned', 'spec_head',
     'required', 'in_progress', 'received', 'not_required',
     'issued', 'resolved', 'scanned', 'processed', 'documented',
-    'valid', 'expiring', 'expired',
+    'valid', 'expiring', 'expired', 'closed', 'blocked',
 ];
 
 function obj_public(array $r): array {
