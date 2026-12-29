@@ -81,6 +81,50 @@ const polyArea = (poly: Pt[]) => {
   return Math.abs(s) / 2
 }
 
+const polyAreaSigned = (poly: Pt[]) => {
+  let s = 0
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    s += poly[j][0] * poly[i][1] - poly[i][0] * poly[j][1]
+  return s / 2
+}
+
+/* обрезка выпуклого прямоугольника произвольным полигоном (Сазерленд–Ходжман):
+   результат — зона произвольной формы, целиком внутри участка */
+const clipRectPoly = (r: { x: number; y: number; w: number; h: number }, poly: Pt[]): Pt[] => {
+  let out: Pt[] = [
+    [r.x, r.y],
+    [r.x + r.w, r.y],
+    [r.x + r.w, r.y + r.h],
+    [r.x, r.y + r.h],
+  ]
+  const sign = Math.sign(polyAreaSigned(poly)) || 1
+  const cross = (a: Pt, b: Pt, p: Pt) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+  const inside = (a: Pt, b: Pt, p: Pt) => cross(a, b, p) * sign >= -1e-9
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const A = poly[j]
+    const B = poly[i]
+    const res: Pt[] = []
+    for (let k = 0, l = out.length - 1; k < out.length; l = k++) {
+      const S = out[l]
+      const E = out[k]
+      const Ein = inside(A, B, E)
+      const Sin = inside(A, B, S)
+      if (Ein !== Sin) {
+        /* точка пересечения отрезка SE с ребром AB */
+        const dx = E[0] - S[0]
+        const dy = E[1] - S[1]
+        const denom = cross(A, B, E) - cross(A, B, S)
+        const t = denom === 0 ? 0 : -cross(A, B, S) / denom
+        res.push([S[0] + dx * t, S[1] + dy * t])
+      }
+      if (Ein) res.push(E)
+    }
+    out = res
+    if (!out.length) break
+  }
+  return out
+}
+
 /* детерминированный генератор случайных чисел */
 function mulberry32(a: number) {
   return function () {
@@ -120,8 +164,8 @@ type Bld = {
   kids?: Bld[]
   /* зоны отдыха на кровле стилобата */
   zones?: { x: number; y: number; w: number; h: number }[]
-  /* нормативная прилегающая территория (школа/детсад) */
-  terr?: { x: number; y: number; w: number; h: number }
+  /* нормативная прилегающая территория (школа/детсад) — полигон внутри участка */
+  terr?: Pt[]
 }
 
 type Tep = {
@@ -402,19 +446,20 @@ type Spec = {
   capacity: number
 }
 
-/* нормативные габариты школы/детсада по вместимости, м */
+/* нормативные габариты школы/детсада по вместимости и этажности, м */
 function instGeom(s: Spec): { w: number; h: number; f: number; terrA: number } {
   const cap = Math.max(20, s.capacity)
+  const f = Math.max(1, Math.min(4, Math.round(s.fmin || 2)))
   if (s.type === 'school') {
-    /* ~11 м² надземной площади на ученика, 2–3 этажа; территория ~20 м²/уч */
-    const a = (cap * 11) / 2
+    /* ~11 м² надземной площади на ученика; территория ~20 м²/уч */
+    const a = (cap * 11) / f
     const w = Math.sqrt(a * 1.8)
-    return { w, h: a / w, f: 2, terrA: cap * 20 }
+    return { w, h: a / w, f, terrA: cap * 20 }
   }
-  /* детский сад: ~12 м² НП на ребёнка, 1–2 этажа; территория ~35 м²/ребёнка */
-  const a = (cap * 12) / 2
+  /* детский сад: ~12 м² НП на ребёнка; территория ~35 м²/ребёнка */
+  const a = (cap * 12) / f
   const w = Math.sqrt(a * 1.6)
-  return { w, h: a / w, f: 2, terrA: cap * 35 }
+  return { w, h: a / w, f, terrA: cap * 35 }
 }
 
 /* подготовленный к размещению объект */
@@ -424,8 +469,8 @@ type Item = {
   h: number
   /* штамп здания в позиции (x,y,w,h уже повёрнуты) */
   make: (x: number, y: number, w: number, h: number, rng: () => number) => Bld
-  /* высота прилегающей территории (примыкает снизу по ширине здания) */
-  terr?: { h: number }
+  /* нормативная площадь прилегающей территории, м² */
+  terr?: { area: number }
 }
 
 function specItems(specs: Spec[], rng: () => number): Item[] {
@@ -435,21 +480,11 @@ function specItems(specs: Spec[], rng: () => number): Item[] {
       const fl = () => s.fmin + Math.floor(rng() * Math.max(1, s.fmax - s.fmin + 1))
       if (s.type === 'school' || s.type === 'kinder') {
         const g = instGeom(s)
-        /* территория примыкает с длинной стороны здания */
-        const th = g.terrA / g.w
         items.push({
           w: g.w,
           h: g.h,
-          terr: { h: th },
-          make: (x, y, w, h) => ({
-            x,
-            y,
-            w,
-            h,
-            f: g.f,
-            t: s.type,
-            terr: { x, y: y + h, w, h: th },
-          }),
+          terr: { area: g.terrA },
+          make: (x, y, w, h) => ({ x, y, w, h, f: g.f, t: s.type }),
         })
       } else if (s.form === 'podium') {
         /* башни на едином стилобате: форма и площадь подиума — по сетке башен,
@@ -552,37 +587,76 @@ function placeBuildings(
   const maxY = Math.max(...poly.map((q) => q[1]))
   const items = specItems(specs, rng)
   const placed: Bld[] = []
-  const occup = (b: Bld) =>
-    b.terr
-      ? { x: Math.min(b.x, b.terr.x), y: Math.min(b.y, b.terr.y), x2: Math.max(b.x + b.w, b.terr.x + b.terr.w), y2: Math.max(b.y + b.h, b.terr.y + b.terr.h) }
-      : { x: b.x, y: b.y, x2: b.x + b.w, y2: b.y + b.h }
-  const fits = (x: number, y: number, w: number, h: number, it: Item) => {
-    /* отступ от границы участка — расширенный на margin прямоугольник внутри контура */
-    if (!fitsSetback({ x, y, w, h }, margin, poly)) return false
-    /* прилегающая территория — внутри контура (примыкает снизу к повёрнутому зданию) */
-    const terrH = it.terr ? it.terr.h : 0
-    if (it.terr) {
-      if (
-        ![
-          [x, y + h],
-          [x + w, y + h],
-          [x + w, y + h + terrH],
-          [x, y + h + terrH],
-        ].every(([px, py]) => inPoly(px, py, poly))
-      )
-        return false
-    }
-    const u = { x, y, x2: x + w, y2: y + h + terrH }
-    /* здания вокруг общего двора — двор остаётся свободным */
+  const occup = (b: Bld) => {
+    let x0 = b.x
+    let y0 = b.y
+    let x2 = b.x + b.w
+    let y2 = b.y + b.h
+    if (b.terr)
+      for (const q of b.terr) {
+        x0 = Math.min(x0, q[0])
+        y0 = Math.min(y0, q[1])
+        x2 = Math.max(x2, q[0])
+        y2 = Math.max(y2, q[1])
+      }
+    return { x: x0, y: y0, x2, y2 }
+  }
+  const free = (u: { x: number; y: number; x2: number; y2: number }) => {
     if (court && !(u.x2 <= court.x || court.x + court.w <= u.x || u.y2 <= court.y || court.y + court.h <= u.y))
       return false
-    /* разрыв от размещённых (по объединённым рамкам с территориями) */
     for (const b of placed) {
       const o = occup(b)
       if (!(u.x2 + dist <= o.x || o.x2 + dist <= u.x || u.y2 + dist <= o.y || o.y2 + dist <= u.y))
         return false
     }
     return true
+  }
+  /* территория вокруг здания: кандидаты на 4 стороны, обрезка по контуру участка —
+     зона произвольной формы, целиком внутри границ */
+  const pickTerr = (x: number, y: number, w: number, h: number, area: number): Pt[] | null => {
+    const dw = area / w
+    const dh = area / h
+    const cands = [
+      { x, y: y + h, w, h: dw },
+      { x, y: y - dw, w, h: dw },
+      { x: x - dh, y, w: dh, h },
+      { x: x + w, y, w: dh, h },
+    ]
+    let best: Pt[] | null = null
+    let bestA = 0
+    for (const c of cands) {
+      const cl = clipRectPoly(c, poly)
+      if (cl.length < 3) continue
+      const a = polyArea(cl)
+      if (a < area * 0.75) continue
+      let x0 = x
+      let y0 = y
+      let x2 = x + w
+      let y2 = y + h
+      for (const q of cl) {
+        x0 = Math.min(x0, q[0])
+        y0 = Math.min(y0, q[1])
+        x2 = Math.max(x2, q[0])
+        y2 = Math.max(y2, q[1])
+      }
+      if (!free({ x: x0, y: y0, x2, y2 })) continue
+      if (a > bestA) {
+        best = cl
+        bestA = a
+      }
+    }
+    return best
+  }
+  const fits = (x: number, y: number, w: number, h: number, it: Item): Pt[] | null | false => {
+    /* отступ от границы участка — расширенный на margin прямоугольник внутри контура */
+    if (!fitsSetback({ x, y, w, h }, margin, poly)) return false
+    if (it.terr) {
+      /* территория не пересекает границы — обрезанная по контуру зона вокруг здания */
+      const terr = pickTerr(x, y, w, h, it.terr.area)
+      if (!terr) return false
+      return terr
+    }
+    return free({ x, y, x2: x + w, y2: y + h }) ? [] : false
   }
   for (const it of items) {
     for (let a = 0; a < 900; a++) {
@@ -592,10 +666,10 @@ function placeBuildings(
       if (maxX - minX < w || maxY - minY < h) break
       const x = minX + rng() * (maxX - minX - w)
       const y = minY + rng() * (maxY - minY - h)
-      if (fits(x, y, w, h, it)) {
+      const fr = fits(x, y, w, h, it)
+      if (fr !== false) {
         const b = it.make(x, y, w, h, rng)
-        /* территория примыкает снизу по всей ширине повёрнутого здания */
-        if (it.terr && b.terr) b.terr = { x, y: y + h, w, h: it.terr.h }
+        if (fr && fr.length) b.terr = fr
         placed.push(b)
         break
       }
@@ -716,16 +790,13 @@ function PlanSvg({
           strokeDasharray="3 2"
         />
       )}
-      {/* нормативные территории школы/детсада */}
+      {/* нормативные территории школы/детсада — произвольной формы, внутри контура */}
       {bld
         .filter((b) => b.terr)
         .map((b, i) => (
-          <rect
+          <polygon
             key={`t${i}`}
-            x={b.terr!.x}
-            y={b.terr!.y}
-            width={b.terr!.w}
-            height={b.terr!.h}
+            points={b.terr!.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')}
             fill="#BCD7A5"
             opacity={0.6}
             stroke="#7FAF5E"
@@ -1404,7 +1475,16 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                         <select
                           className={inputCls}
                           value={s.type}
-                          onChange={(e) => set('type', e.target.value)}
+                          onChange={(e) => {
+                            const t = e.target.value as Spec['type']
+                            setSpecs((l) =>
+                              l.map((x, j) =>
+                                j === i
+                                  ? { ...x, type: t, fmin: t === 'school' || t === 'kinder' ? 2 : x.fmin }
+                                  : x,
+                              ),
+                            )
+                          }}
                         >
                           <option value="house">Жилой дом</option>
                           <option value="office">Офисное здание</option>
@@ -1452,6 +1532,7 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                       {!inst && num('fmin', s.form === 'podium' ? 'Эт. башен от' : 'Эт. от')}
                       {!inst && num('fmax', s.form === 'podium' ? 'Эт. башен до' : 'Эт. до')}
                       {inst && num('capacity', 'Вместимость, детей')}
+                      {inst && num('fmin', 'Этажей')}
                       {num('qty', 'Кол-во')}
                       <button
                         type="button"

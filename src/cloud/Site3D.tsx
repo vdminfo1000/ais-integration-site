@@ -23,8 +23,8 @@ export interface BldGeom {
   kids?: BldGeom[]
   /* зоны отдыха на кровле стилобата */
   zones?: { x: number; y: number; w: number; h: number }[]
-  /* прилегающая территория (школа/детсад) */
-  terr?: { x: number; y: number; w: number; h: number }
+  /* прилегающая территория (школа/детсад) — полигон внутри участка */
+  terr?: [number, number][]
 }
 
 export interface SiteParams3D {
@@ -483,17 +483,20 @@ export function Site3D({
         scene.add(c)
       }
 
-      /* прилегающие территории школы/детсада — озеленённые площадки */
+      /* прилегающие территории школы/детсада — озеленённые зоны по форме контура */
       for (const b of bld) {
-        if (!b.terr) continue
+        if (!b.terr || b.terr.length < 3) continue
+        const sh = new THREE.Shape(b.terr.map(([px, py]) => new THREE.Vector2(px, -py)))
+        const tg = new THREE.ExtrudeGeometry(sh, { depth: 0.32, bevelEnabled: false })
         const m = new THREE.Mesh(
-          new THREE.BoxGeometry(b.terr.w, 0.32, b.terr.h),
+          tg,
           new THREE.MeshStandardMaterial({
             color: b.t === 'school' ? 0x7fae6b : 0xd99136,
             roughness: 1,
           }),
         )
-        m.position.set(b.terr.x - cx + b.terr.w / 2, 0.16, b.terr.y - cz + b.terr.h / 2)
+        m.rotation.x = -Math.PI / 2
+        m.position.set(-cx, 0, -cz)
         m.receiveShadow = true
         scene.add(m)
       }
