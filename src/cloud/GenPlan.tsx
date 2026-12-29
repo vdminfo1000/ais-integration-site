@@ -45,8 +45,6 @@ type Parcel = {
 }
 
 const R_E = 6378137
-const mercX = (lon: number) => (R_E * lon * Math.PI) / 180
-const mercY = (lat: number) => R_E * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
 
 const inPoly = (x: number, y: number, poly: Pt[]) => {
   let inside = false
@@ -508,7 +506,11 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     setError(null)
     try {
       const res = await cloudCadastre(cn.trim())
-      const feat = res.features?.[0]
+      const feats = res.features ?? []
+      /* предпочитаем объект с полигональной геометрией (участок, а не точка) */
+      const feat =
+        feats.find((f) => ['Polygon', 'MultiPolygon'].includes(f.geometry?.type ?? '')) ??
+        feats[0]
       const geom = feat?.geometry
       let ring: number[][] = []
       if (geom?.type === 'Polygon') {
@@ -521,43 +523,53 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
         )
       }
       if (ring.length < 3) throw new Error('empty')
-      const lons = ring.map((c) => c[0])
-      const lats = ring.map((c) => c[1])
-      const minLon = Math.min(...lons)
-      const maxLon = Math.max(...lons)
-      const minLat = Math.min(...lats)
-      const maxLat = Math.max(...lats)
-      const lat0 = (minLat + maxLat) / 2
+      /* координаты НСПД — EPSG:3857 (меркаторные метры) */
+      const mxs = ring.map((c) => c[0])
+      const mys = ring.map((c) => c[1])
+      const minX = Math.min(...mxs)
+      const maxX = Math.max(...mxs)
+      const minY = Math.min(...mys)
+      const maxY = Math.max(...mys)
+      const my0 = (minY + maxY) / 2
+      const mx0 = (minX + maxX) / 2
+      /* широта центра из меркаторной ординаты — для приведения к реальным метрам */
+      const lat0 = (2 * Math.atan(Math.exp(my0 / R_E)) - Math.PI / 2) * (180 / Math.PI)
       const cos0 = Math.cos((lat0 * Math.PI) / 180)
-      const mx0 = mercX((minLon + maxLon) / 2)
-      const my0 = mercY(lat0)
-      const pts: Pt[] = ring.map(([lon, lat]) => [
-        (mercX(lon) - mx0) * cos0,
-        -(mercY(lat) - my0) * cos0,
+      const pts: Pt[] = ring.map(([mx, my]) => [
+        (mx - mx0) * cos0,
+        -(my - my0) * cos0,
       ])
-      const xs = pts.map((q) => q[0])
-      const ys = pts.map((q) => q[1])
-      const minX = Math.min(...xs)
-      const maxX = Math.max(...xs)
-      const minY = Math.min(...ys)
-      const maxY = Math.max(...ys)
-      const poly: Pt[] = pts.map((q) => [q[0] - minX, q[1] - minY])
-      const attrs = (feat?.properties?.attrs ?? feat?.attrs ?? {}) as Record<string, unknown>
-      const area = typeof attrs.area_value === 'number' ? attrs.area_value : null
+      const lxs = pts.map((q) => q[0])
+      const lys = pts.map((q) => q[1])
+      const pMinX = Math.min(...lxs)
+      const pMaxX = Math.max(...lxs)
+      const pMinY = Math.min(...lys)
+      const pMaxY = Math.max(...lys)
+      const poly: Pt[] = pts.map((q) => [q[0] - pMinX, q[1] - pMinY])
+      const o = (feat?.properties?.options ?? {}) as Record<string, unknown>
+      const area =
+        (o.land_record_area as number) ??
+        (o.declared_area as number) ??
+        (o.area as number) ??
+        null
+      const vri =
+        String(o.permitted_use_established_by_document ?? '') ||
+        String(o.land_record_type ?? '')
       setParcel({
-        cn: cn.trim(),
+        cn: String(o.cad_num ?? cn.trim()),
         area,
-        type: String(attrs.util_by_doc ?? attrs.category_type ?? ''),
-        address: String(attrs.address ?? ''),
+        type: [String(o.land_record_type ?? ''), vri, String(o.land_record_category_type ?? '')]
+          .filter(Boolean)
+          .join(' · '),
+        address: String(o.readable_address ?? ''),
         poly,
-        merc: {
-          minX: mercX(minLon),
-          maxX: mercX(maxLon),
-          minY: mercY(minLat),
-          maxY: mercY(maxLat),
-        },
+        merc: { minX, maxX, minY, maxY },
       })
-      setP((s) => ({ ...s, w: Math.max(10, Math.round(maxX - minX)), h: Math.max(10, Math.round(maxY - minY)) }))
+      setP((s) => ({
+        ...s,
+        w: Math.max(10, Math.round(pMaxX - pMinX)),
+        h: Math.max(10, Math.round(pMaxY - pMinY)),
+      }))
       setVariants([])
       setLands([])
       setSatImg('')

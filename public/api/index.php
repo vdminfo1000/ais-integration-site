@@ -2995,7 +2995,7 @@ switch ($action) {
 
     /* ---------------- геопортал: кадастровый участок ---------------- */
 
-    /* Прокси к ПКК Росреестра: по кадастровому номеру — контур, площадь, ВРИ */
+    /* Прокси к геопорталу НСПД: по кадастровому номеру — контур, площадь, ВРИ */
     case 'cloud_cadastre':
         $cu = current_cloud_user($cloudFile);
         if (!$cu) respond(401, ['error' => 'Не авторизован']);
@@ -3003,17 +3003,29 @@ switch ($action) {
         if (!preg_match('/^\d{1,3}:\d{1,3}:\d{1,10}:\d{1,7}$/', $num)) {
             respond(400, ['error' => 'Некорректный кадастровый номер — формат КК:КК:КККККК:Н']);
         }
-        $url = 'https://pkk.rosreestr.ru/api/features/1/' . urlencode($num);
-        $ctx = stream_context_create(['http' => [
-            'timeout' => 15,
-            'header' => "User-Agent: Mozilla/5.0\r\nAccept: application/json\r\n",
-        ], 'ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $raw = @file_get_contents($url, false, $ctx);
-        if ($raw === false || $raw === '') {
-            respond(502, ['error' => 'Геопортал Росреестра недоступен']);
-        }
+        $url = 'https://nspd.gov.ru/api/geoportal/v1/search/geoportal?query=' . urlencode($num);
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+            CURLOPT_SSL_VERIFYPEER => false,
+            CURLOPT_SSL_VERIFYHOST => false,
+            CURLOPT_HTTPHEADER => [
+                'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Accept: application/json',
+                'Referer: https://nspd.gov.ru/',
+            ],
+        ]);
+        $raw = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($raw === false) respond(502, ['error' => 'Геопортал НСПД недоступен']);
+        if ($code === 404) respond(404, ['error' => 'Участок не найден — проверьте кадастровый номер']);
         $data = json_decode($raw, true);
-        if (!is_array($data)) respond(502, ['error' => 'Некорректный ответ геопортала']);
+        if (!is_array($data) || $code !== 200) {
+            respond(502, ['error' => 'Некорректный ответ геопортала (HTTP ' . $code . ')']);
+        }
         if (empty($data['features'])) respond(404, ['error' => 'Участок не найден']);
         respond(200, $data);
 
