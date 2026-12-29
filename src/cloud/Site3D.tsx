@@ -321,24 +321,12 @@ export function Site3D({
       if (poly && poly.length >= 3) {
         const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, -y)))
         const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: false })
-        const bw = Math.max(...poly.map((q) => q[0])) - Math.min(...poly.map((q) => q[0]))
-        const bh = Math.max(...poly.map((q) => q[1])) - Math.min(...poly.map((q) => q[1]))
-        let capMat: THREE.Material
-        if (satImg) {
-          /* спутник на верхнюю грань — UV грани = координаты контура (px, -py) */
-          const tex = await new THREE.TextureLoader().loadAsync(satImg)
-          tex.colorSpace = THREE.SRGBColorSpace
-          tex.flipY = false
-          tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-          tex.repeat.set(1 / (bw || 1), -1 / (bh || 1))
-          capMat = new THREE.MeshLambertMaterial({ map: tex })
-        } else {
-          const gt = new THREE.CanvasTexture(grassCanvas())
-          gt.wrapS = gt.wrapT = THREE.RepeatWrapping
-          gt.repeat.set(1 / 24, 1 / 24)
-          gt.colorSpace = THREE.SRGBColorSpace
-          capMat = new THREE.MeshStandardMaterial({ map: gt, roughness: 1 })
-        }
+        /* внутри участка — трава, спутник только за границами */
+        const gt = new THREE.CanvasTexture(grassCanvas())
+        gt.wrapS = gt.wrapT = THREE.RepeatWrapping
+        gt.repeat.set(1 / 24, 1 / 24)
+        gt.colorSpace = THREE.SRGBColorSpace
+        const capMat = new THREE.MeshStandardMaterial({ map: gt, roughness: 1 })
         const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7a5e, roughness: 1 })
         const slab = new THREE.Mesh(geo, [capMat, wallMat])
         slab.rotation.x = -Math.PI / 2

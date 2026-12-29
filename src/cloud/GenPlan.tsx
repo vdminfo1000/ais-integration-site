@@ -456,7 +456,7 @@ function PlanSvg({
       {path ? (
         <path
           d={path}
-          fill={satImg ? 'rgba(255,255,255,0.06)' : '#F5F7FA'}
+          fill={satImg ? '#E5EDDA' : '#F5F7FA'}
           stroke="#E84E1B"
           strokeWidth={1}
         />
