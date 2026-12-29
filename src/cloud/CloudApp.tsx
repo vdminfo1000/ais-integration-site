@@ -18,6 +18,7 @@ import {
   Minus,
   Moon,
   NotebookPen,
+  ScrollText,
   Sun,
   Warehouse,
   X,
@@ -52,6 +53,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
   { id: 'files', title: 'Файлы', icon: FolderOpen },
   { id: 'documents', title: 'Документы', icon: FileText },
   { id: 'analytics', title: 'Аналитика', icon: BarChart3 },
+  { id: 'ird', title: 'ИРД', icon: ScrollText },
   { id: 'documentation', title: 'П и РД', icon: BookOpen },
   { id: 'journals', title: 'Журналы', icon: NotebookPen },
   { id: 'schemes', title: 'Редактор схем', icon: DraftingCompass },
@@ -291,6 +293,9 @@ function UserProjects({ companyId }: { companyId: string | null }) {
             ) : cur === 'analytics' ? (
               /* аналитика только по этому объекту */
               <AnalyticsView projects={[open]} stages={stages} single />
+            ) : cur === 'ird' ? (
+              /* исходно-разрешительная документация объекта */
+              <ObjPanel companyId={companyId ?? ''} projectId={open.id} kind="ird" />
             ) : cur === 'documentation' ? (
               /* проектная и рабочая документация этого объекта по стадиям */
               <ProjectDocs companyId={companyId ?? ''} projectId={open.id} />

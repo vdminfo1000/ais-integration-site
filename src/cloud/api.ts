@@ -476,7 +476,7 @@ export function cloudFsFileUrl(id: string): string {
 
 /* ---------------- данные объекта: ВОР, ВОМ, журналы, склад ---------------- */
 
-export type ObjKind = 'vor' | 'vom' | 'journal' | 'stock' | 'acts'
+export type ObjKind = 'vor' | 'vom' | 'journal' | 'stock' | 'acts' | 'ird'
 
 export interface ObjRecord {
   id: string

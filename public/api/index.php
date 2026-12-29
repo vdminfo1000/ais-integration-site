@@ -92,9 +92,9 @@ const PROJECT_ROLE_AREAS = [
     'other'                 => ['schemes'],
 ];
 /* Вкладки среды объекта, которые техподдержка может выдать участнику */
-const OBJ_TAB_AREAS = ['schemes', 'analytics', 'documentation', 'journals', 'stock'];
+const OBJ_TAB_AREAS = ['schemes', 'analytics', 'ird', 'documentation', 'journals', 'stock'];
 /* Вкладки, которые участник получает по умолчанию в дополнение к инструментам роли */
-const OBJ_COMMON_AREAS = ['documentation', 'journals', 'stock'];
+const OBJ_COMMON_AREAS = ['ird', 'documentation', 'journals', 'stock'];
 const MAX_BODY = 524288;      // 512 КБ
 const MAX_SCHEME_BODY = 16777216; /* 16 МБ — данные чертежей DXF */
 const LOGIN_MAX_ATTEMPTS = 8;
@@ -728,15 +728,17 @@ function fs_public(array $it): array {
     ];
 }
 
-const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock', 'acts'];
+const OBJ_KINDS = ['vor', 'vom', 'journal', 'stock', 'acts', 'ird'];
 const OBJ_KIND_AREA = [
     'vor' => 'schemes',
     'vom' => 'schemes',
     'journal' => 'journals',
     'stock' => 'stock',
     'acts' => 'schemes',
+    'ird' => 'ird',
 ];
-const STOCK_STATES = ['delivered', 'planned', 'spec_head'];
+/* статусы записей объектных разделов: склад, спецжурналы, ИРД */
+const OBJ_STATES = ['delivered', 'planned', 'spec_head', 'required', 'in_progress', 'received', 'not_required'];
 
 function obj_public(array $r): array {
     return [
@@ -2414,7 +2416,7 @@ switch ($action) {
         $date = trim((string)($in['date'] ?? ''));
         $fields['date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '';
         $state = (string)($in['state'] ?? '');
-        $fields['state'] = in_array($state, STOCK_STATES, true) ? $state : '';
+        $fields['state'] = in_array($state, OBJ_STATES, true) ? $state : '';
         if ($fields['name'] === '' && $fields['text'] === '') {
             respond(400, ['error' => 'Заполните наименование']);
         }

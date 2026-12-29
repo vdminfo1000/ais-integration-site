@@ -29,6 +29,13 @@ const STOCK_STATE_TITLES: Record<string, string> = {
   planned: 'Планируется',
 }
 
+const IRD_STATE_TITLES: Record<string, string> = {
+  required: 'Требуется',
+  in_progress: 'В работе',
+  received: 'Получен',
+  not_required: 'Не требуется',
+}
+
 const TITLES: Record<ObjKind, { title: string; add: string; empty: string }> = {
   vor: {
     title: 'ВОР — ведомость объёмов работ',
@@ -54,6 +61,11 @@ const TITLES: Record<ObjKind, { title: string; add: string; empty: string }> = {
     title: 'Реестр актов',
     add: 'Добавить акт',
     empty: 'Актов нет — добавьте исполнительные акты объекта',
+  },
+  ird: {
+    title: 'ИРД — исходно-разрешительная документация',
+    add: 'Добавить документ',
+    empty: 'Документов нет — добавьте документы исходно-разрешительной документации',
   },
 }
 
@@ -495,7 +507,9 @@ export function ObjPanel({
                 ? 'Наименование материала'
                 : kind === 'acts'
                   ? 'Номер акта'
-                  : 'Наименование работы'}
+                  : kind === 'ird'
+                    ? 'Наименование документа'
+                    : 'Наименование работы'}
           </span>
           {kind === 'journal' ? (
             <>
@@ -557,7 +571,62 @@ export function ObjPanel({
             </label>
           </>
         )}
-        {kind !== 'journal' && kind !== 'acts' && (
+        {kind === 'ird' && (
+          <>
+            <label className="block md:col-span-1">
+              <span className="mb-1 block text-xs text-black/50">Номер</span>
+              <input
+                className={inputCls}
+                value={form.unit ?? ''}
+                onChange={(e) => set('unit', e.target.value)}
+              />
+            </label>
+            <label className="block md:col-span-1">
+              <span className="mb-1 block text-xs text-black/50">Дата</span>
+              <input
+                type="date"
+                className={inputCls}
+                value={form.date ?? ''}
+                onChange={(e) => set('date', e.target.value)}
+              />
+            </label>
+            <label className="block md:col-span-1">
+              <span className="mb-1 block text-xs text-black/50">Кем выдан</span>
+              <input
+                className={inputCls}
+                value={form.supplier ?? ''}
+                onChange={(e) => set('supplier', e.target.value)}
+                placeholder="выдавший орган"
+              />
+            </label>
+            <label className="block md:col-span-1">
+              <span className="mb-1 block text-xs text-black/50">Статус</span>
+              <select
+                className={inputCls}
+                value={form.state ?? ''}
+                onChange={(e) => set('state', e.target.value)}
+              >
+                <option value="">—</option>
+                {Object.entries(IRD_STATE_TITLES).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block md:col-span-2">
+              <span className="mb-1 block text-xs text-black/50">Файлы документа</span>
+              <input
+                ref={fileRef}
+                type="file"
+                multiple
+                className="w-full text-sm"
+                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+              />
+            </label>
+          </>
+        )}
+        {(kind === 'vor' || kind === 'vom' || kind === 'stock') && (
           <>
             <label className="block md:col-span-1">
               <span className="mb-1 block text-xs text-black/50">Ед. изм.</span>
@@ -661,7 +730,7 @@ export function ObjPanel({
             </label>
           </>
         )}
-        {(kind === 'vor' || kind === 'vom' || kind === 'stock' || kind === 'acts') && (
+        {(kind === 'vor' || kind === 'vom' || kind === 'stock' || kind === 'acts' || kind === 'ird') && (
           <label className="block md:col-span-4">
             <span className="mb-1 block text-xs text-black/50">Примечание</span>
             <input
@@ -709,6 +778,17 @@ export function ObjPanel({
         <th className="px-5 py-3 font-medium">Примечание</th>
         <th className="w-24 px-5 py-3" />
       </tr>
+    ) : kind === 'ird' ? (
+      <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wider text-black/40">
+        <th className="px-5 py-3 font-medium">Документ</th>
+        <th className="px-5 py-3 font-medium">Номер</th>
+        <th className="px-5 py-3 font-medium">Дата</th>
+        <th className="px-5 py-3 font-medium">Кем выдан</th>
+        <th className="px-5 py-3 font-medium">Статус</th>
+        <th className="px-5 py-3 font-medium">Файлы</th>
+        <th className="px-5 py-3 font-medium">Примечание</th>
+        <th className="w-24 px-5 py-3" />
+      </tr>
     ) : kind === 'stock' ? (
       <tr className="border-b border-black/10 text-left text-xs uppercase tracking-wider text-black/40">
         <th className="px-5 py-3 font-medium">Материал</th>
@@ -748,6 +828,54 @@ export function ObjPanel({
           <td className="px-5 py-3 text-sm text-black/70">{r.journal || '—'}</td>
           <td className="px-5 py-3 text-sm text-black/70">{r.doc_section || '—'}</td>
           <td className="whitespace-nowrap px-5 py-3 text-sm text-black/70">{fmtDate(r.date)}</td>
+          <td className="px-5 py-3 text-sm text-black/50">{r.note || '—'}</td>
+        </>
+      ) : kind === 'ird' ? (
+        <>
+          <td className="px-5 py-3 text-sm font-medium text-black/85">{r.name}</td>
+          <td className="whitespace-nowrap px-5 py-3 text-sm text-black/70">{r.unit || '—'}</td>
+          <td className="whitespace-nowrap px-5 py-3 text-sm text-black/70">{fmtDate(r.date)}</td>
+          <td className="px-5 py-3 text-sm text-black/70">{r.supplier || '—'}</td>
+          <td className="px-5 py-3">
+            {r.state ? (
+              <span
+                className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                  r.state === 'received'
+                    ? 'bg-emerald-100 text-emerald-700'
+                    : r.state === 'in_progress'
+                      ? 'bg-amber-100 text-amber-700'
+                      : r.state === 'not_required'
+                        ? 'bg-black/5 text-black/50'
+                        : 'bg-[#0071E3]/10 text-[#0071E3]'
+                }`}
+              >
+                {IRD_STATE_TITLES[r.state] ?? r.state}
+              </span>
+            ) : (
+              '—'
+            )}
+          </td>
+          <td className="px-5 py-3">
+            {r.files.length === 0 ? (
+              <span className="text-xs text-black/35">—</span>
+            ) : (
+              <div className="flex flex-col gap-0.5">
+                {r.files.map((f) => (
+                  <a
+                    key={f.id}
+                    href={cloudObjFileUrl(r.id, f.id)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-[#0071E3] hover:underline"
+                    title={`${f.name} (${fmtSize(f.size)})`}
+                  >
+                    <FileText className="h-3 w-3 shrink-0" />
+                    <span className="max-w-40 truncate">{f.name}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </td>
           <td className="px-5 py-3 text-sm text-black/50">{r.note || '—'}</td>
         </>
       ) : kind === 'stock' ? (
