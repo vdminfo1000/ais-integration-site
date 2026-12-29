@@ -208,9 +208,15 @@ export function Site3D({
       const THREE = await import('three')
       const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
       const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js')
-      const { EffectComposer, RenderPass, EffectPass, VignetteEffect } =
-        await import('postprocessing')
-      const { N8AOPass } = await import('n8ao')
+      /* постобработка опциональна — падение импорта не ломает 3D */
+      let pp: typeof import('postprocessing') | null = null
+      let N8AOPass: typeof import('n8ao').N8AOPass | null = null
+      try {
+        pp = await import('postprocessing')
+        N8AOPass = (await import('n8ao')).N8AOPass
+      } catch (e) {
+        console.warn('Site3D: модули постобработки не загружены', e)
+      }
       if (disposed || !ref.current) return
       const el = ref.current
 
@@ -853,22 +859,55 @@ export function Site3D({
         headI,
       )
 
-      /* постобработка: ambient occlusion N8AO + MSAA + лёгкая виньетка */
-      const composer = new EffectComposer(renderer, { multisampling: 4 })
-      composer.addPass(new RenderPass(scene, cam))
-      const aoPass = new N8AOPass(scene, cam, el.clientWidth || 800, el.clientHeight || height)
-      aoPass.configuration.aoRadius = 2.2
-      aoPass.configuration.distanceFalloff = 1
-      aoPass.configuration.intensity = 3.2
-      aoPass.configuration.halfRes = true
-      composer.addPass(aoPass)
-      composer.addPass(
-        new EffectPass(cam, new VignetteEffect({ offset: 0.18, darkness: 0.32 })),
-      )
+      /* постобработка: ambient occlusion N8AO + MSAA + лёгкая виньетка;
+         при любой ошибке пайплайна — прямой рендер без постэффектов */
+      let composer: InstanceType<
+        typeof import('postprocessing').EffectComposer
+      > | null = null
+      if (pp && N8AOPass)
+        try {
+          composer = new pp.EffectComposer(renderer, { multisampling: 4 })
+          composer.addPass(new pp.RenderPass(scene, cam))
+          const aoPass = new N8AOPass(
+            scene,
+            cam,
+            el.clientWidth || 800,
+            el.clientHeight || height,
+          )
+          aoPass.configuration.aoRadius = 2.2
+          aoPass.configuration.distanceFalloff = 1
+          aoPass.configuration.intensity = 3.2
+          aoPass.configuration.halfRes = true
+          composer.addPass(aoPass)
+          composer.addPass(
+            new pp.EffectPass(
+              cam,
+              new pp.VignetteEffect({ offset: 0.18, darkness: 0.32 }),
+            ),
+          )
+        } catch (e) {
+          console.warn('Site3D: постобработка недоступна', e)
+          composer = null
+        }
+      /* первый кадр через композер проверяем отдельно — если шейдеры не собрались,
+         навсегда переключаемся на прямой рендер */
+      let composerOK = true
+      const renderFrame = () => {
+        if (composer && composerOK) {
+          try {
+            composer.render()
+            return
+          } catch (e) {
+            composerOK = false
+            console.warn('Site3D: отключена постобработка', e)
+          }
+        }
+        renderer.render(scene, cam)
+      }
 
       if (shotRef)
         shotRef.current = () => {
-          composer.render()
+          renderFrame()
           return renderer.domElement.toDataURL('image/png')
         }
 
@@ -879,7 +918,7 @@ export function Site3D({
         cam.aspect = w / h
         cam.updateProjectionMatrix()
         renderer.setSize(w, h)
-        composer.setSize(w, h)
+        composer?.setSize(w, h)
       })
       ro.observe(el)
 
@@ -887,7 +926,7 @@ export function Site3D({
       const loop = () => {
         if (disposed) return
         controls.update()
-        composer.render()
+        renderFrame()
         raf = requestAnimationFrame(loop)
       }
       loop()
@@ -905,7 +944,7 @@ export function Site3D({
           }
         })
         pmrem.dispose()
-        composer.dispose()
+        composer?.dispose()
         renderer.dispose()
         renderer.domElement.remove()
         if (shotRef) shotRef.current = null

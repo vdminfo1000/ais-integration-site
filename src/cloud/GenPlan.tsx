@@ -1291,10 +1291,17 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
         court?: { x: number; y: number; w: number; h: number }
       }
       const siteArea = data.parcel ? (data.parcel.area ?? polyArea(data.parcel.poly)) : undefined
+      /* совместимость: территории в старом формате (один полигон) оборачиваем в массив */
+      const bld = data.bld.map((b) => {
+        const t = b.terr as unknown
+        if (Array.isArray(t) && t.length && typeof t[0]?.[0] === 'number')
+          return { ...b, terr: [t as unknown as Pt[]] }
+        return b
+      })
       setOpened({
         label: r.name,
         p: data.p,
-        bld: data.bld,
+        bld,
         tep: calcTep(data.p, data.bld, siteArea),
         land: data.land,
         landLabel: data.landLabel,

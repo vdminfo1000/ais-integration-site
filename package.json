@@ -21,7 +21,7 @@
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.188.0",
+    "three": "^0.187.0",
     "three-mesh-bvh": "^0.10.1",
     "web-ifc": "^0.0.81"
   },
