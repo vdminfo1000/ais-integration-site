@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Minus, Plus } from 'lucide-react'
 
 /* Элементы благоустройства и геометрия застройки для 3D-вида */
 export type LandEl =
@@ -189,6 +190,7 @@ export function Site3D({
   satImg?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const zoomFn = useRef<((dir: 1 | -1) => void) | null>(null)
 
   useEffect(() => {
     let disposed = false
@@ -235,8 +237,23 @@ export function Site3D({
 
       const controls = new OrbitControls(cam, renderer.domElement)
       controls.enableDamping = true
+      controls.enableZoom = true
+      controls.zoomSpeed = 1.2
+      controls.minDistance = rad * 0.12
+      controls.maxDistance = rad * 3.5
       controls.maxPolarAngle = Math.PI / 2.05
       controls.update()
+
+      /* экранный зум +/− */
+      zoomFn.current = (dir: 1 | -1) => {
+        const v = cam.position.clone().sub(controls.target)
+        const len = Math.max(
+          controls.minDistance,
+          Math.min(controls.maxDistance, v.length() * (dir > 0 ? 0.7 : 1.4)),
+        )
+        cam.position.copy(controls.target).add(v.setLength(len))
+        controls.update()
+      }
 
       scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x6a7a5a, 0.9))
       const sun = new THREE.DirectionalLight(0xfff3e0, 2.4)
@@ -614,6 +631,7 @@ export function Site3D({
         renderer.dispose()
         renderer.domElement.remove()
         if (shotRef) shotRef.current = null
+        zoomFn.current = null
       }
     })()
 
@@ -626,9 +644,28 @@ export function Site3D({
 
   return (
     <div
-      ref={ref}
       style={{ width: '100%', height }}
-      className="overflow-hidden rounded-lg border border-black/10"
-    />
+      className="relative overflow-hidden rounded-lg border border-black/10"
+    >
+      <div ref={ref} style={{ width: '100%', height: '100%' }} />
+      <div className="absolute right-2 top-2 flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => zoomFn.current?.(1)}
+          title="Приблизить"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 bg-white/85 text-black/70 backdrop-blur hover:bg-white"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomFn.current?.(-1)}
+          title="Отдалить"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 bg-white/85 text-black/70 backdrop-blur hover:bg-white"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   )
 }
