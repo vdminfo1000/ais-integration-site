@@ -546,6 +546,17 @@ function public_cloud_user(array $u, array $companiesFile): array {
             ];
         }
     }
+    $prof = $u['profile'] ?? [];
+    $pfiles = [];
+    foreach ($prof['files'] ?? [] as $f) {
+        $pfiles[] = [
+            'id' => (string)($f['id'] ?? ''),
+            'cat' => (string)($f['cat'] ?? ''),
+            'name' => (string)($f['name'] ?? ''),
+            'size' => (int)($f['size'] ?? 0),
+            'ts' => (int)($f['ts'] ?? 0),
+        ];
+    }
     return [
         'id' => $u['id'],
         'login' => $u['login'],
@@ -554,6 +565,12 @@ function public_cloud_user(array $u, array $companiesFile): array {
         'areas' => $userAreas,
         'companies' => $companies,
         'support' => cloud_is_support_user($u, $companiesFile),
+        'profile' => [
+            'fio' => (string)($prof['fio'] ?? ''),
+            'inn' => (string)($prof['inn'] ?? ''),
+            'snils' => (string)($prof['snils'] ?? ''),
+            'files' => $pfiles,
+        ],
     ];
 }
 
@@ -807,6 +824,8 @@ function scheme_company_id(array $schemesFile, string $id): ?string {
 const PRESENCE_TTL = 120; /* онлайн техподдержки, обновляется поллингом */
 const SIGNAL_TTL = 90;
 const SIGNAL_KINDS = ['call-start', 'call-join', 'offer', 'answer', 'ice', 'call-leave', 'call-end'];
+/* категории документов профиля участника */
+const PROFILE_CATS = ['ecp', 'mcd', 'nostroy', 'nopriz', 'razryad'];
 const MAX_UPLOAD = 67108864; /* 64 МБ */
 const BLOCKED_EXT = ['php', 'pht', 'phtml', 'php3', 'php4', 'php5', 'php7', 'php8', 'cgi', 'pl', 'htaccess', 'htm', 'html'];
 
@@ -1115,6 +1134,138 @@ switch ($action) {
         if (!write_json($CLOUD_USERS_FILE, $cloudFile)) {
             respond(500, ['error' => 'Не удалось сохранить']);
         }
+        respond(200, ['ok' => true]);
+
+    /* ---------------- профиль участника ---------------- */
+
+    /* сохранение данных профиля: ФИО, ИНН, СНИЛС */
+    case 'cloud_profile_save':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $fio = mb_substr(trim((string)($in['fio'] ?? '')), 0, 200);
+        $inn = preg_replace('/\D/', '', (string)($in['inn'] ?? ''));
+        if ($inn !== '' && !preg_match('/^\d{10,12}$/', $inn)) {
+            respond(400, ['error' => 'ИНН — 10–12 цифр']);
+        }
+        $snils = preg_replace('/\D/', '', (string)($in['snils'] ?? ''));
+        if ($snils !== '' && strlen($snils) !== 11) {
+            respond(400, ['error' => 'СНИЛС — 11 цифр']);
+        }
+        update_json($CLOUD_USERS_FILE, ['users' => []], function (&$s) use ($cu, $fio, $inn, $snils) {
+            foreach ($s['users'] as &$u) {
+                if (($u['id'] ?? '') !== $cu['id']) continue;
+                if (!isset($u['profile']) || !is_array($u['profile'])) $u['profile'] = [];
+                $u['profile']['fio'] = $fio;
+                $u['profile']['inn'] = $inn;
+                $u['profile']['snils'] = $snils;
+            }
+            unset($u);
+            return true;
+        });
+        respond(200, ['ok' => true]);
+
+    /* загрузка документа профиля (ЭЦП, МЧД, НОСТРОЙ, НОПРИЗ, разряды) */
+    case 'cloud_profile_upload':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $cat = (string)($_POST['cat'] ?? '');
+        if (!in_array($cat, PROFILE_CATS, true)) respond(400, ['error' => 'Неизвестная категория']);
+        $f = $_FILES['file'] ?? null;
+        if (!$f || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            respond(400, ['error' => 'Файл не загружен']);
+        }
+        if ((int)$f['size'] > MAX_UPLOAD) respond(400, ['error' => 'Файл больше 64 МБ']);
+        $origName = basename((string)$f['name']);
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        if (in_array($ext, BLOCKED_EXT, true)) respond(400, ['error' => 'Тип файла не разрешён']);
+        $stored = bin2hex(random_bytes(16)) . ($ext !== '' ? '.' . $ext : '');
+        if (!move_uploaded_file($f['tmp_name'], $UPLOAD_DIR . '/' . $stored)) {
+            respond(500, ['error' => 'Не удалось сохранить файл']);
+        }
+        $rec = [
+            'id' => bin2hex(random_bytes(8)),
+            'cat' => $cat,
+            'name' => $origName,
+            'size' => (int)$f['size'],
+            'stored' => $stored,
+            'ts' => time(),
+        ];
+        update_json($CLOUD_USERS_FILE, ['users' => []], function (&$s) use ($cu, $rec) {
+            foreach ($s['users'] as &$u) {
+                if (($u['id'] ?? '') !== $cu['id']) continue;
+                if (!isset($u['profile']) || !is_array($u['profile'])) $u['profile'] = [];
+                if (!isset($u['profile']['files']) || !is_array($u['profile']['files'])) {
+                    $u['profile']['files'] = [];
+                }
+                $u['profile']['files'][] = $rec;
+            }
+            unset($u);
+            return true;
+        });
+        respond(200, ['ok' => true, 'file' => [
+            'id' => $rec['id'], 'cat' => $rec['cat'],
+            'name' => $rec['name'], 'size' => $rec['size'], 'ts' => $rec['ts'],
+        ]]);
+
+    /* скачивание документа профиля — только владелец */
+    case 'cloud_profile_file':
+        if ($method !== 'GET') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        $fid = (string)($_GET['fid'] ?? '');
+        $meta = null;
+        foreach ($cu['profile']['files'] ?? [] as $f) {
+            if (($f['id'] ?? '') === $fid) { $meta = $f; break; }
+        }
+        if (!$meta || empty($meta['stored']) || !is_file($UPLOAD_DIR . '/' . $meta['stored'])) {
+            respond(404, ['error' => 'Файл не найден']);
+        }
+        $ext = strtolower(pathinfo((string)($meta['name'] ?? ''), PATHINFO_EXTENSION));
+        $mime = $ext === 'pdf' ? 'application/pdf'
+            : (in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)
+                ? 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext) : '');
+        header('Content-Type: ' . ($mime !== '' ? $mime : 'application/octet-stream'));
+        header('Content-Disposition: ' . ($mime !== '' ? 'inline' : 'attachment')
+            . '; filename="' . rawurlencode((string)$meta['name']) . '"');
+        header('Content-Length: ' . filesize($UPLOAD_DIR . '/' . $meta['stored']));
+        header('X-Content-Type-Options: nosniff');
+        readfile($UPLOAD_DIR . '/' . $meta['stored']);
+        exit;
+
+    /* удаление документа профиля */
+    case 'cloud_profile_file_del':
+        if ($method !== 'POST') respond(405, ['error' => 'Method not allowed']);
+        $cu = current_cloud_user($cloudFile);
+        if (!$cu) respond(401, ['error' => 'Не авторизован']);
+        check_csrf();
+        $in = body_json();
+        $fid = (string)($in['fid'] ?? '');
+        $removed = update_json($CLOUD_USERS_FILE, ['users' => []], function (&$s) use ($cu, $fid) {
+            foreach ($s['users'] as &$u) {
+                if (($u['id'] ?? '') !== $cu['id']) continue;
+                $stored = '';
+                $u['profile']['files'] = array_values(array_filter(
+                    $u['profile']['files'] ?? [],
+                    function ($f) use ($fid, &$stored) {
+                        if (($f['id'] ?? '') === $fid) {
+                            $stored = (string)($f['stored'] ?? '');
+                            return false;
+                        }
+                        return true;
+                    }
+                ));
+                return $stored;
+            }
+            unset($u);
+            return null;
+        });
+        if ($removed === null) respond(404, ['error' => 'Файл не найден']);
+        if ($removed !== '') @unlink($UPLOAD_DIR . '/' . $removed);
         respond(200, ['ok' => true]);
 
     case 'cloud_users':

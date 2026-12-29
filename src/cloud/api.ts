@@ -18,6 +18,21 @@ export interface CloudUser {
   support?: boolean
   /* кнопка Online активна — принимает обращения и звонки */
   online?: boolean
+  /* данные профиля участника */
+  profile?: {
+    fio: string
+    inn: string
+    snils: string
+    files: ProfileFile[]
+  }
+}
+
+export interface ProfileFile {
+  id: string
+  cat: string
+  name: string
+  size: number
+  ts: number
 }
 
 export interface SupportMember {
@@ -182,6 +197,43 @@ export async function cloudChangePassword(current: string, next: string) {
     method: 'POST',
     body: JSON.stringify({ current, new: next }),
   })
+}
+
+/* ---------------- профиль участника ---------------- */
+
+export async function cloudProfileSave(p: { fio: string; inn: string; snils: string }) {
+  return request<{ ok: boolean }>('cloud_profile_save', {
+    method: 'POST',
+    body: JSON.stringify(p),
+  })
+}
+
+export async function cloudProfileUpload(cat: string, file: File) {
+  const fd = new FormData()
+  fd.append('cat', cat)
+  fd.append('file', file)
+  const res = await fetch('/api/?action=cloud_profile_upload', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken },
+    body: fd,
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new ApiError(res.status, (data as { error?: string }).error ?? 'Ошибка загрузки')
+  }
+  return data as { ok: boolean; file: ProfileFile }
+}
+
+export async function cloudProfileFileDel(fid: string) {
+  return request<{ ok: boolean }>('cloud_profile_file_del', {
+    method: 'POST',
+    body: JSON.stringify({ fid }),
+  })
+}
+
+export function cloudProfileFileUrl(fid: string) {
+  return `/api/?action=cloud_profile_file&fid=${encodeURIComponent(fid)}`
 }
 
 /* ---------------- мессенджер ---------------- */

@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   Sun,
   Truck,
+  UserCircle,
   Warehouse,
   X,
 } from 'lucide-react'
@@ -47,6 +48,7 @@ import { FsPanel } from './FsPanel'
 import { ObjPanel } from './ObjPanel'
 import { JournalPanel } from './JournalPanel'
 import { ControlPanel, MachinesPanel, SkudPanel } from './ControlPanel'
+import { ProfilePanel } from './ProfilePanel'
 import { CallManager, type CallHandle, type Phase } from './CallManager'
 
 const inputCls =
@@ -70,6 +72,7 @@ const AREAS: { id: string; title: string; icon: typeof Briefcase }[] = [
 type Page =
   | { kind: 'area'; id: string }
   | { kind: 'password' }
+  | { kind: 'profile' }
   | { kind: 'support' }
   | { kind: 'projects' }
 
@@ -704,6 +707,17 @@ export function CloudApp() {
       </div>
       <button
         type="button"
+        className={navBtn(currentPage?.kind === 'profile')}
+        onClick={() => {
+          setPage({ kind: 'profile' })
+          setMobileNav(false)
+        }}
+      >
+        <UserCircle className="h-4 w-4" />
+        Профиль
+      </button>
+      <button
+        type="button"
         className={navBtn(currentPage?.kind === 'password')}
         onClick={() => {
           setPage({ kind: 'password' })
@@ -928,6 +942,8 @@ export function CloudApp() {
               )}
               <AreaPanel id={currentPage.id} companyId={effCompany?.id ?? null} />
             </>
+          ) : currentPage?.kind === 'profile' ? (
+            <ProfilePanel user={user} onSaved={() => cloudMe().then(setUser)} />
           ) : (
             <PasswordPanel />
           )}
