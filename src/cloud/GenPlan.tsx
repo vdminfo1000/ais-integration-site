@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Box,
+  Building2,
   Camera,
   FileText,
   MapPin,
@@ -20,6 +21,7 @@ import {
   type ObjRecord,
 } from './api'
 import { Site3D, type LandEl } from './Site3D'
+import { genplanIfc } from './ifc'
 
 const inputCls =
   'w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20'
@@ -1153,6 +1155,23 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
     a.click()
   }
 
+  /* выгрузка BIM-модели (IFC2X3) для смежников */
+  const downloadIfc = () => {
+    if (!cur) return
+    const txt = genplanIfc(
+      cur.bld,
+      parcel?.poly,
+      cur.court,
+      curLand.filter((e): e is Extract<LandEl, { w: number }> => 'w' in e),
+    )
+    const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `genplan-${cur.label.replace(/\s+/g, '-').toLowerCase()}.ifc`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+
   const loadSaved = () =>
     cloudObjList(companyId, projectId, 'genplan')
       .then((r) => setSaved(r.items))
@@ -1767,6 +1786,14 @@ export function GenPlan({ companyId, projectId }: { companyId: string; projectId
                     <Camera className="h-3 w-3" /> Рендер
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={downloadIfc}
+                  title="Выгрузить BIM-модель IFC2X3 для смежников"
+                  className="inline-flex items-center gap-1 rounded-lg bg-black/5 px-2.5 py-1 text-xs font-medium text-black/60 hover:bg-black/10"
+                >
+                  <Building2 className="h-3 w-3" /> IFC
+                </button>
                 {opened && (
                   <button
                     type="button"

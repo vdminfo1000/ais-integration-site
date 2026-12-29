@@ -991,6 +991,9 @@ export function Site3D({
       className="relative overflow-hidden rounded-lg border border-black/10"
     >
       <div ref={ref} style={{ width: '100%', height: '100%' }} />
+      <div className="pointer-events-none absolute bottom-2 left-2 rounded-lg border border-black/10 bg-white/80 px-2.5 py-1 text-[11px] text-black/55 backdrop-blur">
+        ЛКМ — вращение · ПКМ — сдвиг сцены · колесо — зум
+      </div>
       <div className="absolute right-2 top-2 flex flex-col gap-1">
         <button
           type="button"
